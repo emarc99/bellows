@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+:root {
+  --vellum: #f6efe2;
+  --vellum-card: #fffaf0;
+  --mahogany: #2c1810;
+  --brass: #c88a2e;
+  --sea-ink: #13293d;
+  --muted: #5f666d;
+  --verdigris: #1f7a6b;
+  --terracotta: #c8553d;
+  --rule: #ddd2be;
+}
+
+body {
+  background: var(--vellum);
+  color: var(--sea-ink);
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+}
+
+.font-serif-display {
+  font-family: "Instrument Serif", Georgia, serif;
+}
+
+code, pre, .font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
