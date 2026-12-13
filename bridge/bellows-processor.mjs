@@ -1,0 +1,603 @@
+// Pure, scale-invariant SmartSpectra free-reed bellows & hands-free control processor.
+// Zero native SDK dependency so unit tests and browser/replay simulation share identical physics.
+
+const LEFT_EYE_CORNERS = [33, 133];
+const LEFT_EYE_VERT = [
+  [159, 145],
+  [160, 144],
+];
+const RIGHT_EYE_CORNERS = [263, 362];
+const RIGHT_EYE_VERT = [
+  [386, 374],
+  [385, 373],
+];
+const LEFT_IRIS = 468;
+const RIGHT_IRIS = 473;
+const NOSE_TIP = 1;
+const CHEEK_A = 234;
+const CHEEK_B = 454;
+
+// Inner lip vertical opening & mouth corners (MediaPipe 478-landmark indices)
+const LIP_UPPER = 13;
+const LIP_LOWER = 14;
+const MOUTH_LEFT = 78;
+const MOUTH_RIGHT = 308;
+
+const SILHOUETTE_OVAL = [
+  10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+  397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+  172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+];
+
+const COLUMN_BOUNDARIES = [0.41, 0.47, 0.53, 0.59];
+const COLUMN_HYSTERESIS = 0.022;
+
+function dist(a, b) {
+  const dx = (a?.x ?? 0) - (b?.x ?? 0);
+  const dy = (a?.y ?? 0) - (b?.y ?? 0);
+  return Math.hypot(dx, dy);
+}
+
+function clamp(v, min, max) {
+  return Math.min(max, Math.max(min, v));
+}
+
+function percentile(sortedArr, q) {
+  if (sortedArr.length === 0) return 0;
+  const idx = clamp(q, 0, 1) * (sortedArr.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sortedArr[lo];
+  const frac = idx - lo;
+  return sortedArr[lo] * (1 - frac) + sortedArr[hi] * frac;
+}
+
+export function computeEarFromEye(pts, corners, verts) {
+  if (!pts || pts.length <= Math.max(corners[1], verts[1][1])) return null;
+  const width = dist(pts[corners[0]], pts[corners[1]]);
+  if (width <= 1e-6) return null;
+  const v1 = dist(pts[verts[0][0]], pts[verts[0][1]]);
+  const v2 = dist(pts[verts[1][0]], pts[verts[1][1]]);
+  return (v1 + v2) / (2 * width);
+}
+
+export function computeMeanEar(pts) {
+  const left = computeEarFromEye(pts, LEFT_EYE_CORNERS, LEFT_EYE_VERT);
+  const right = computeEarFromEye(pts, RIGHT_EYE_CORNERS, RIGHT_EYE_VERT);
+  if (left !== null && right !== null) return (left + right) / 2;
+  return left ?? right;
+}
+
+export function computeMouthApertureRatio(pts) {
+  if (!pts || pts.length <= Math.max(LIP_UPPER, LIP_LOWER, MOUTH_LEFT, MOUTH_RIGHT)) {
+    return null;
+  }
+  const width = dist(pts[MOUTH_LEFT], pts[MOUTH_RIGHT]);
+  if (width <= 1e-6) return null;
+  const opening = dist(pts[LIP_UPPER], pts[LIP_LOWER]);
+  return opening / width;
+}
+
+export function computeGazeScalar(pts, mirrorX = true) {
+  if (!pts || pts.length <= CHEEK_B) return null;
+  const samples = [];
+
+  if (pts.length > RIGHT_IRIS) {
+    const lSpan = pts[LEFT_EYE_CORNERS[1]].x - pts[LEFT_EYE_CORNERS[0]].x;
+    if (Math.abs(lSpan) > 1e-6) {
+      samples.push((pts[LEFT_IRIS].x - pts[LEFT_EYE_CORNERS[0]].x) / lSpan);
+    }
+    const rSpan = pts[RIGHT_EYE_CORNERS[1]].x - pts[RIGHT_EYE_CORNERS[0]].x;
+    if (Math.abs(rSpan) > 1e-6) {
+      samples.push((pts[RIGHT_EYE_CORNERS[1]].x - pts[RIGHT_IRIS].x) / rSpan);
+    }
+  }
+
+  const irisRatio =
+    samples.length > 0
+      ? samples.reduce((acc, v) => acc + clamp(v, 0, 1), 0) / samples.length
+      : 0.5;
+
+  const cA = pts[CHEEK_A].x;
+  const cB = pts[CHEEK_B].x;
+  const cheekSpan = cB - cA;
+  let yawRatio = 0.5;
+  if (Math.abs(cheekSpan) > 1e-6) {
+    yawRatio = clamp((pts[NOSE_TIP].x - cA) / cheekSpan, 0, 1);
+  }
+
+  const raw = clamp(0.5 + (irisRatio - 0.5) * 0.95 + (yawRatio - 0.5) * 0.55, 0, 1);
+  return mirrorX ? 1 - raw : raw;
+}
+
+export function extractSilhouette(pts) {
+  if (!pts || pts.length <= CHEEK_B) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const idx of SILHOUETTE_OVAL) {
+    const p = pts[idx];
+    if (!p) continue;
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+  }
+  const spanX = Math.max(maxX - minX, 1e-6);
+  const spanY = Math.max(maxY - minY, 1e-6);
+  return SILHOUETTE_OVAL.map((idx) => {
+    const p = pts[idx];
+    return {
+      x: Number(((p.x - minX) / spanX).toFixed(3)),
+      y: Number(((p.y - minY) / spanY).toFixed(3)),
+    };
+  });
+}
+
+export function olsDetrend(samples) {
+  const n = samples.length;
+  if (n < 6) {
+    return { detrended: [], range: 0, slopePerSec: 0 };
+  }
+
+  const t0 = samples[0].ts;
+  const timesSec = new Array(n);
+  let meanT = 0;
+  let meanY = 0;
+
+  for (let i = 0; i < n; i += 1) {
+    const tSec = (samples[i].ts - t0) / 1000;
+    timesSec[i] = tSec;
+    meanT += tSec;
+    meanY += samples[i].value;
+  }
+  meanT /= n;
+  meanY /= n;
+
+  let covTY = 0;
+  let varT = 0;
+  for (let i = 0; i < n; i += 1) {
+    const dt = timesSec[i] - meanT;
+    covTY += dt * (samples[i].value - meanY);
+    varT += dt * dt;
+  }
+
+  const slope = varT > 1e-9 ? covTY / varT : 0;
+  const intercept = meanY - slope * meanT;
+
+  const detrended = new Array(n);
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (let i = 0; i < n; i += 1) {
+    const residual = samples[i].value - (intercept + slope * timesSec[i]);
+    detrended[i] = residual;
+    if (residual < minV) minV = residual;
+    if (residual > maxV) maxV = residual;
+  }
+
+  return { detrended, range: maxV - minV, slopePerSec: slope };
+}
+
+export class BellowsProcessor {
+  constructor(options = {}) {
+    this.mirrorX = options.mirrorX ?? true;
+    this.invertPolarity = Boolean(options.invertPolarity);
+    this.breathWindowMs = options.breathWindowMs ?? 4000;
+    this.earBlinkThreshold = options.earBlinkThreshold ?? 0.21;
+    this.nativeBlinkEarFloor = options.nativeBlinkEarFloor ?? 0.25;
+    this.minBlinkGapMs = options.minBlinkGapMs ?? 360;
+    this.maxQuickBlinkMs = options.maxQuickBlinkMs ?? 620;
+    this.longBlinkMs = options.longBlinkMs ?? 1100;
+    this.talkingOnsetFrames = options.talkingOnsetFrames ?? 5;
+    this.talkingHoldMs = options.talkingHoldMs ?? 900;
+    this.marThreshold = options.marThreshold ?? 0.22;
+    this.marReleaseThreshold = options.marReleaseThreshold ?? 0.18;
+    this.marOnsetFrames = options.marOnsetFrames ?? 4;
+    this.gazeAlpha = options.gazeAlpha ?? 0.26;
+    this.pulseConfidenceMin = options.pulseConfidenceMin ?? 40;
+    this.reset();
+  }
+
+  setInvertPolarity(invert) {
+    this.invertPolarity = Boolean(invert);
+  }
+
+  reset() {
+    this.upperSamples = [];
+    this.lowerSamples = [];
+    this.bellowsPosition = 0.5;
+    this.bellowsPressure = 0;
+    this.bellowsDirection = "turnaround";
+    this.lastPressureUpdateMs = null;
+    this.lastBreathSteadiness = 55;
+    this.hasComputedBreath = false;
+    this.latestBreathRate = null;
+    this.latestBreathConfidence = 0;
+    this.diaphragmShare = 0.35;
+    this.quiescentSinceMs = null;
+    this.hadActiveAir = false;
+
+    this.gazeEma = 0.5;
+    this.reedColumn = 2;
+
+    this.lastEar = null;
+    this.wasLowEar = false;
+    this.eyesClosedSinceMs = null;
+    this.longBlinkFired = false;
+    this.lastBlinkEmitMs = -Infinity;
+
+    this.talkingStreak = 0;
+    this.lastTalkingMs = -Infinity;
+    this.talking = false;
+
+    this.marEma = 0;
+    this.marOpenStreak = 0;
+    this.mouthCouplerActive = false;
+
+    this.latestPulseRate = null;
+    this.latestPulseConfidence = 0;
+    this.latestPulseStable = false;
+    this.lastSilhouette = null;
+  }
+
+  _updateReedColumn(gazeScalar) {
+    let col = this.reedColumn;
+    while (
+      col > 0 &&
+      gazeScalar < COLUMN_BOUNDARIES[col - 1] - COLUMN_HYSTERESIS
+    ) {
+      col -= 1;
+    }
+    while (
+      col < COLUMN_BOUNDARIES.length &&
+      gazeScalar > COLUMN_BOUNDARIES[col] + COLUMN_HYSTERESIS
+    ) {
+      col += 1;
+    }
+    this.reedColumn = col;
+    return col;
+  }
+
+  _updateDirectionHysteresis(pressure) {
+    const dir = this.bellowsDirection;
+    if (dir === "turnaround") {
+      if (pressure >= 0.11) return "draw";
+      if (pressure <= -0.11) return "press";
+      return "turnaround";
+    }
+    if (dir === "draw") {
+      if (pressure <= -0.11) return "press";
+      if (pressure < 0.07) return "turnaround";
+      return "draw";
+    }
+    if (pressure >= 0.11) return "draw";
+    if (pressure > -0.07) return "turnaround";
+    return "press";
+  }
+
+  process(decodedMetrics, nowMs = Date.now()) {
+    const m = decodedMetrics || {};
+    let faceDetected = false;
+    let blinkPulse = false;
+    let blinkHold = false;
+    let closedDurationOnFrame = 0;
+
+    // 1. Face Landmarks: EAR blink-on-reopen, scale-invariant Gaze Column, Mouth Aperture Coupler, Silhouette
+    const landmarkFrames = m.face?.landmarks || [];
+    if (landmarkFrames.length > 0) {
+      const latest = landmarkFrames[landmarkFrames.length - 1];
+      const pts = latest?.value || [];
+      if (pts.length >= 468) {
+        faceDetected = true;
+        const ear = computeMeanEar(pts);
+        if (ear !== null) {
+          this.lastEar = ear;
+          const isLow = ear < this.earBlinkThreshold;
+          if (isLow && !this.wasLowEar) {
+            this.eyesClosedSinceMs = nowMs;
+            this.longBlinkFired = false;
+          } else if (isLow && this.eyesClosedSinceMs !== null) {
+            closedDurationOnFrame = nowMs - this.eyesClosedSinceMs;
+            if (!this.longBlinkFired && closedDurationOnFrame >= this.longBlinkMs) {
+              blinkHold = true;
+              this.longBlinkFired = true;
+            }
+          } else if (!isLow && this.wasLowEar && this.eyesClosedSinceMs !== null) {
+            closedDurationOnFrame = nowMs - this.eyesClosedSinceMs;
+            if (
+              !this.longBlinkFired &&
+              closedDurationOnFrame < this.maxQuickBlinkMs &&
+              nowMs - this.lastBlinkEmitMs >= this.minBlinkGapMs
+            ) {
+              blinkPulse = true;
+              this.lastBlinkEmitMs = nowMs;
+            }
+            this.eyesClosedSinceMs = null;
+            this.longBlinkFired = false;
+          } else if (!isLow) {
+            this.eyesClosedSinceMs = null;
+            this.longBlinkFired = false;
+          }
+          this.wasLowEar = isLow;
+        }
+
+        const gazeRaw = computeGazeScalar(pts, this.mirrorX);
+        if (gazeRaw !== null) {
+          this.gazeEma = this.gazeEma * (1 - this.gazeAlpha) + gazeRaw * this.gazeAlpha;
+          this._updateReedColumn(this.gazeEma);
+        }
+
+        const mar = computeMouthApertureRatio(pts);
+        if (mar !== null) {
+          this.marEma = this.marEma * 0.55 + mar * 0.45;
+        }
+
+        this.lastSilhouette = extractSilhouette(pts);
+      }
+    }
+
+    // 2. Native blinking fallback (guarded against 42ms eyelid-descent race < 0.25 EAR)
+    const closedElapsed =
+      this.eyesClosedSinceMs !== null
+        ? Math.max(closedDurationOnFrame, nowMs - this.eyesClosedSinceMs)
+        : closedDurationOnFrame;
+    const nativeEarClear =
+      this.lastEar === null || this.lastEar >= this.nativeBlinkEarFloor;
+    for (const b of m.face?.blinking || []) {
+      if (
+        b?.detected &&
+        !this.wasLowEar &&
+        nativeEarClear &&
+        !this.longBlinkFired &&
+        closedElapsed < 400 &&
+        nowMs - this.lastBlinkEmitMs >= this.minBlinkGapMs
+      ) {
+        blinkPulse = true;
+        this.lastBlinkEmitMs = nowMs;
+      }
+    }
+
+    // 3. Speech-Artifact Valve Lock (talking >= 5 consecutive frames, holds 900ms)
+    const anyTalking = (m.face?.talking || []).some((t) => Boolean(t?.detected));
+    if (anyTalking) {
+      this.talkingStreak += 1;
+      if (this.talkingStreak >= this.talkingOnsetFrames) {
+        this.lastTalkingMs = nowMs;
+      }
+    } else {
+      this.talkingStreak = Math.max(0, this.talkingStreak - 1);
+    }
+    this.talking = nowMs - this.lastTalkingMs <= this.talkingHoldMs;
+
+    // 4. Mouth-Aperture Drone Coupler (blocked whenever talking is active)
+    if (this.talking) {
+      this.marOpenStreak = 0;
+      this.mouthCouplerActive = false;
+    } else if (!this.mouthCouplerActive) {
+      if (this.marEma >= this.marThreshold) {
+        this.marOpenStreak += 1;
+        if (this.marOpenStreak >= this.marOnsetFrames) {
+          this.mouthCouplerActive = true;
+        }
+      } else {
+        this.marOpenStreak = 0;
+      }
+    } else if (this.marEma < this.marReleaseThreshold) {
+      this.marOpenStreak = 0;
+      this.mouthCouplerActive = false;
+    }
+
+    // 5. Dual-Trace Respiratory Buffers (upper chest + lower diaphragm)
+    const upperIn = m.breathing?.upperTrace || [];
+    for (let i = 0; i < upperIn.length; i += 1) {
+      const s = upperIn[i];
+      if (typeof s?.value !== "number" || !Number.isFinite(s.value)) continue;
+      const ts =
+        typeof s.timestamp === "number" && s.timestamp > 0 && upperIn.length === 1
+          ? nowMs
+          : upperIn.length > 1
+            ? nowMs - (upperIn.length - 1 - i) * 33
+            : nowMs;
+      this.upperSamples.push({ ts, value: s.value });
+    }
+    const lowerIn = m.breathing?.lowerTrace || [];
+    for (let i = 0; i < lowerIn.length; i += 1) {
+      const s = lowerIn[i];
+      if (typeof s?.value !== "number" || !Number.isFinite(s.value)) continue;
+      const ts =
+        lowerIn.length > 1 ? nowMs - (lowerIn.length - 1 - i) * 33 : nowMs;
+      this.lowerSamples.push({ ts, value: s.value });
+    }
+
+    const cutoff = nowMs - this.breathWindowMs;
+    while (this.upperSamples.length > 0 && this.upperSamples[0].ts < cutoff) {
+      this.upperSamples.shift();
+    }
+    while (this.lowerSamples.length > 0 && this.lowerSamples[0].ts < cutoff) {
+      this.lowerSamples.shift();
+    }
+
+    const upperFit = olsDetrend(this.upperSamples);
+    const lowerFit = olsDetrend(this.lowerSamples);
+
+    if (lowerFit.detrended.length >= 10 && lowerFit.range > 1e-4 && upperFit.range > 1e-4) {
+      this.diaphragmShare = Number(
+        clamp(lowerFit.range / (lowerFit.range + upperFit.range), 0.05, 0.95).toFixed(3)
+      );
+    }
+
+    const dtSec =
+      this.lastPressureUpdateMs !== null
+        ? clamp((nowMs - this.lastPressureUpdateMs) / 1000, 0.005, 0.25)
+        : 0.033;
+    this.lastPressureUpdateMs = nowMs;
+
+    let rawTargetPressure = 0;
+    if (upperFit.detrended.length >= 10) {
+      const sorted = [...upperFit.detrended].sort((a, b) => a - b);
+      const p05 = percentile(sorted, 0.05);
+      const p95 = percentile(sorted, 0.95);
+      const scale = Math.max(p95 - p05, 0.08);
+      const polarity = this.invertPolarity ? -1 : 1;
+
+      const latestResidual = upperFit.detrended[upperFit.detrended.length - 1] * polarity;
+      const normalizedPos = clamp((latestResidual - p05 * polarity) / scale, 0, 1);
+      // Center normalizedPos cleanly inside [0..1]
+      const medianPos = (percentile(sorted, 0.5) - p05) / scale;
+      const centeredPos = clamp(
+        0.5 + ((upperFit.detrended[upperFit.detrended.length - 1] * polarity) / Math.max(scale, 0.08)),
+        0,
+        1
+      );
+      this.bellowsPosition = Number(
+        (this.bellowsPosition * 0.72 + (Number.isFinite(centeredPos) ? centeredPos : normalizedPos || medianPos) * 0.28).toFixed(3)
+      );
+
+      // Estimate recent slope over ~230ms (approx last 7 samples at 30Hz, or proportionally in sparse bursts)
+      const lookbackIdx = Math.max(
+        0,
+        upperFit.detrended.length - 1 - Math.min(8, Math.max(2, Math.floor(upperFit.detrended.length / 8)))
+      );
+      const dtVel = Math.max(
+        (this.upperSamples[this.upperSamples.length - 1].ts - this.upperSamples[lookbackIdx].ts) /
+          1000,
+        0.04
+      );
+      const dyNorm =
+        ((upperFit.detrended[upperFit.detrended.length - 1] - upperFit.detrended[lookbackIdx]) *
+          polarity) /
+        scale;
+      const velPerSec = dyNorm / dtVel;
+      // If last ~0.5s of raw chest samples are practically static, treat hold target pressure as 0
+      const recentSlice = this.upperSamples.slice(-10);
+      let rMin = Infinity;
+      let rMax = -Infinity;
+      for (const s of recentSlice) {
+        if (s.value < rMin) rMin = s.value;
+        if (s.value > rMax) rMax = s.value;
+      }
+      const recentRawSpan = rMax - rMin;
+      rawTargetPressure = recentRawSpan < 1e-4 ? 0 : clamp(velPerSec * 0.95, -1, 1);
+
+      // 2nd-difference respiratory steadiness score
+      const det = upperFit.detrended;
+      let sumSq = 0;
+      for (const v of det) sumSq += v * v;
+      const std = Math.sqrt(sumSq / det.length);
+      let d1Sq = 0;
+      for (let i = 1; i < det.length; i += 1) {
+        const d = det[i] - det[i - 1];
+        d1Sq += d * d;
+      }
+      const d1Rms = Math.sqrt(d1Sq / Math.max(1, det.length - 1));
+      let d2Sq = 0;
+      for (let i = 2; i < det.length; i += 1) {
+        const d2 = det[i] - 2 * det[i - 1] + det[i - 2];
+        d2Sq += d2 * d2;
+      }
+      const d2Rms = Math.sqrt(d2Sq / Math.max(1, det.length - 2));
+      const score =
+        upperFit.range < 1e-4
+          ? 22
+          : Math.round(
+              clamp(
+                96 - (d2Rms / Math.max(d1Rms, 1e-6)) * 48 - (d2Rms / Math.max(std, 1e-6)) * 55,
+                12,
+                98
+              )
+            );
+
+      if (!this.talking || !this.hasComputedBreath) {
+        this.lastBreathSteadiness = score;
+        this.hasComputedBreath = true;
+      }
+    }
+
+    // Smooth air-chamber viscous RC filter + Talking speech-lock clamp
+    const chamberAlpha = 1 - Math.exp(-dtSec / 0.22);
+    if (this.talking) {
+      this.bellowsPressure = 0;
+      this.bellowsDirection = "turnaround";
+    } else {
+      this.bellowsPressure = clamp(
+        this.bellowsPressure + (rawTargetPressure - this.bellowsPressure) * chamberAlpha,
+        -1,
+        1
+      );
+      this.bellowsDirection = this._updateDirectionHysteresis(this.bellowsPressure);
+    }
+
+    if (this.bellowsDirection === "draw" || this.bellowsDirection === "press") {
+      this.hadActiveAir = true;
+      this.quiescentSinceMs = null;
+    } else if (this.hadActiveAir && Math.abs(this.bellowsPressure) < 0.07) {
+      if (this.quiescentSinceMs === null) {
+        this.quiescentSinceMs = nowMs;
+      }
+    } else if (Math.abs(rawTargetPressure) >= 0.09) {
+      this.quiescentSinceMs = null;
+    }
+
+    const sdkApnea = (m.breathing?.apnea || []).some((a) => Boolean(a?.detected));
+    const quiescentHold =
+      this.quiescentSinceMs !== null && nowMs - this.quiescentSinceMs >= 900;
+    const breathHold = !this.talking && (sdkApnea || quiescentHold);
+
+    // 6. Native breathing rate (takes ~20s warmup)
+    const rates = m.breathing?.rate || [];
+    if (rates.length > 0) {
+      const last = rates[rates.length - 1];
+      if (typeof last?.value === "number" && Number.isFinite(last.value)) {
+        this.latestBreathRate = Number(last.value.toFixed(1));
+        this.latestBreathConfidence = Number((last.confidence ?? 0).toFixed(0));
+      }
+    }
+
+    // 7. Opt-in cardio pulse rate (strictly null unless enabled AND >=40% confidence)
+    const pulseRates = m.cardio?.pulseRate || [];
+    if (pulseRates.length > 0) {
+      const lastPulse = pulseRates[pulseRates.length - 1];
+      const conf = Number(lastPulse?.confidence ?? 0);
+      this.latestPulseConfidence = Number(clamp(conf, 0, 100).toFixed(0));
+      this.latestPulseStable = Boolean(lastPulse?.stable);
+      if (
+        typeof lastPulse?.value === "number" &&
+        Number.isFinite(lastPulse.value) &&
+        lastPulse.value > 25 &&
+        lastPulse.value < 240 &&
+        conf >= this.pulseConfidenceMin
+      ) {
+        this.latestPulseRate = Number(lastPulse.value.toFixed(1));
+      } else {
+        this.latestPulseRate = null;
+      }
+    }
+
+    return {
+      ts: nowMs,
+      faceDetected,
+      bellowsPosition: Number(this.bellowsPosition.toFixed(3)),
+      bellowsPressure: Number(this.bellowsPressure.toFixed(3)),
+      bellowsDirection: this.bellowsDirection,
+      diaphragmShare: this.diaphragmShare,
+      breathSteadiness: this.lastBreathSteadiness,
+      breathRate: this.latestBreathRate,
+      breathConfidence: this.latestBreathConfidence,
+      breathHold,
+      gazeScalar: Number(this.gazeEma.toFixed(3)),
+      reedColumn: this.reedColumn,
+      mouthApertureRatio: Number(this.marEma.toFixed(3)),
+      mouthCouplerActive: this.mouthCouplerActive,
+      ear: this.lastEar !== null ? Number(this.lastEar.toFixed(3)) : null,
+      blinkPulse,
+      blinkHold,
+      talking: this.talking,
+      valveLockedBySpeech: this.talking,
+      pulseRate: this.latestPulseRate,
+      pulseConfidence: this.latestPulseConfidence,
+      pulseStable: this.latestPulseStable,
+      silhouette: this.lastSilhouette,
+    };
+  }
+}

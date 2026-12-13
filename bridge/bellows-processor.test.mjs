@@ -1,0 +1,367 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  BellowsProcessor,
+  computeGazeScalar,
+  computeMeanEar,
+  computeMouthApertureRatio,
+  extractSilhouette,
+  olsDetrend,
+} from "./bellows-processor.mjs";
+
+function makeSyntheticLandmarks(opts = {}) {
+  const ear = opts.ear ?? 0.3;
+  const irisOffset = opts.irisOffset ?? 0; // negative/positive horizontal shift inside eye width
+  const yawShift = opts.yawShift ?? 0; // nose shift inside cheeks
+  const mar = opts.mar ?? 0.05; // mouth aperture ratio
+
+  const pts = Array.from({ length: 478 }, () => ({ x: 480, y: 270 }));
+
+  // Face cheeks [234..454] and nose tip [1]
+  pts[234] = { x: 360, y: 270 };
+  pts[454] = { x: 600, y: 270 };
+  pts[1] = { x: 480 + yawShift * 120, y: 275 };
+
+  // Left eye corners 33..133 (span = 40), vertical pairs 159-145 and 160-144, iris 468
+  pts[33] = { x: 410, y: 220 };
+  pts[133] = { x: 450, y: 220 };
+  pts[159] = { x: 430, y: 220 - (ear * 40) / 2 };
+  pts[145] = { x: 430, y: 220 + (ear * 40) / 2 };
+  pts[160] = { x: 430, y: 220 - (ear * 40) / 2 };
+  pts[144] = { x: 430, y: 220 + (ear * 40) / 2 };
+  pts[468] = { x: 430 + irisOffset * 20, y: 220 };
+
+  // Right eye corners 362..263 (span = 40), vertical pairs 386-374 and 385-373, iris 473
+  pts[362] = { x: 510, y: 220 };
+  pts[263] = { x: 550, y: 220 };
+  pts[386] = { x: 530, y: 220 - (ear * 40) / 2 };
+  pts[374] = { x: 530, y: 220 + (ear * 40) / 2 };
+  pts[385] = { x: 530, y: 220 - (ear * 40) / 2 };
+  pts[373] = { x: 530, y: 220 + (ear * 40) / 2 };
+  pts[473] = { x: 530 + irisOffset * 20, y: 220 };
+
+  // Mouth corners [78..308] (width = 60), inner lips [13..14]
+  pts[78] = { x: 450, y: 330 };
+  pts[308] = { x: 510, y: 330 };
+  pts[13] = { x: 480, y: 330 - (mar * 60) / 2 };
+  pts[14] = { x: 480, y: 330 + (mar * 60) / 2 };
+
+  return pts;
+}
+
+test("computeMeanEar and computeMouthApertureRatio are scale-invariant", () => {
+  const pts = makeSyntheticLandmarks({ ear: 0.31, mar: 0.28 });
+  assert.ok(Math.abs((computeMeanEar(pts) ?? 0) - 0.31) < 0.01);
+  assert.ok(Math.abs((computeMouthApertureRatio(pts) ?? 0) - 0.28) < 0.01);
+
+  const scaled = pts.map((p) => ({ x: p.x * 0.5, y: p.y * 0.5 }));
+  assert.ok(Math.abs((computeMeanEar(scaled) ?? 0) - 0.31) < 0.01);
+  assert.ok(Math.abs((computeMouthApertureRatio(scaled) ?? 0) - 0.28) < 0.01);
+});
+
+test("extractSilhouette normalizes oval points into [0..1]", () => {
+  const pts = makeSyntheticLandmarks();
+  const sil = extractSilhouette(pts);
+  assert.equal(sil.length, 36);
+  for (const pt of sil) {
+    assert.ok(pt.x >= 0 && pt.x <= 1);
+    assert.ok(pt.y >= 0 && pt.y <= 1);
+  }
+});
+
+test("olsDetrend removes strong linear drift from respiratory trace", () => {
+  const samples = [];
+  for (let i = 0; i < 120; i += 1) {
+    const tSec = i * 0.05;
+    samples.push({
+      ts: 1000 + i * 50,
+      value: 10 - 2.5 * tSec + 0.4 * Math.sin((2 * Math.PI * tSec) / 1.5),
+    });
+  }
+  const fit = olsDetrend(samples);
+  assert.ok(Math.abs(fit.slopePerSec + 2.5) < 0.2);
+  assert.ok(fit.range > 0.65 && fit.range < 1.05);
+});
+
+test("bisonoric bellows transitions cleanly between draw, turnaround, and press even under exposure drift", () => {
+  const proc = new BellowsProcessor();
+  const directions = new Set();
+  const pressures = [];
+
+  // 8s at 20Hz of a 4s sine cycle + steep upward exposure drift
+  for (let i = 0; i < 160; i += 1) {
+    const ts = i * 50;
+    const tSec = ts / 1000;
+    const drift = tSec * 0.8;
+    const breath = Math.sin((2 * Math.PI * tSec) / 4);
+    const out = proc.process(
+      {
+        breathing: { upperTrace: [{ value: drift + breath }] },
+      },
+      ts
+    );
+    if (i > 40) {
+      directions.add(out.bellowsDirection);
+      pressures.push(out.bellowsPressure);
+    }
+  }
+
+  assert.equal(directions.has("draw"), true);
+  assert.equal(directions.has("press"), true);
+  assert.ok(Math.max(...pressures) > 0.35);
+  assert.ok(Math.min(...pressures) < -0.35);
+});
+
+test("direction hysteresis prevents chattering inside deadband", () => {
+  const proc = new BellowsProcessor();
+  proc.bellowsDirection = "draw";
+  assert.equal(proc._updateDirectionHysteresis(0.085), "draw");
+  assert.equal(proc._updateDirectionHysteresis(0.05), "turnaround");
+  proc.bellowsDirection = "turnaround";
+  assert.equal(proc._updateDirectionHysteresis(-0.085), "turnaround");
+  proc.bellowsDirection = proc._updateDirectionHysteresis(-0.15);
+  assert.equal(proc.bellowsDirection, "press");
+  assert.equal(proc._updateDirectionHysteresis(-0.08), "press");
+  assert.equal(proc._updateDirectionHysteresis(-0.05), "turnaround");
+});
+
+test("invertPolarity flips bellows draw and press polarity", () => {
+  const normal = new BellowsProcessor({ invertPolarity: false });
+  const inverted = new BellowsProcessor({ invertPolarity: true });
+  let normLast = null;
+  let invLast = null;
+
+  // Run one full 4s cycle then stop at the rising zero-crossing (t = 4.5s) where draw velocity peaks
+  for (let i = 0; i <= 90; i += 1) {
+    const ts = i * 50;
+    const tSec = ts / 1000;
+    const wave = Math.sin((2 * Math.PI * tSec) / 4.0);
+    normLast = normal.process({ breathing: { upperTrace: [{ value: wave }] } }, ts);
+    invLast = inverted.process({ breathing: { upperTrace: [{ value: wave }] } }, ts);
+  }
+
+  assert.equal(normLast.bellowsDirection, "draw");
+  assert.equal(invLast.bellowsDirection, "press");
+  assert.ok(normLast.bellowsPressure > 0.25);
+  assert.ok(invLast.bellowsPressure < -0.25);
+});
+
+test("diaphragmatic lowerTrace raises diaphragmShare over upperTrace-only breathing", () => {
+  const chestOnly = new BellowsProcessor();
+  const bellyDeep = new BellowsProcessor();
+  let cOut = null;
+  let bOut = null;
+
+  for (let i = 0; i < 60; i += 1) {
+    const ts = i * 50;
+    const s = Math.sin(i * 0.15);
+    cOut = chestOnly.process({ breathing: { upperTrace: [{ value: s * 1.2 }] } }, ts);
+    bOut = bellyDeep.process(
+      {
+        breathing: {
+          upperTrace: [{ value: s * 0.4 }],
+          lowerTrace: [{ value: s * 1.8 }],
+        },
+      },
+      ts
+    );
+  }
+
+  assert.equal(cOut.diaphragmShare, 0.35);
+  assert.ok(bOut.diaphragmShare > 0.72);
+});
+
+test("gazeScalar maps cleanly into 5 reed columns with hysteresis", () => {
+  const proc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
+  const leftPts = makeSyntheticLandmarks({ irisOffset: -0.6, yawShift: -0.3 });
+  const rightPts = makeSyntheticLandmarks({ irisOffset: 0.6, yawShift: 0.3 });
+
+  const gLeft = computeGazeScalar(leftPts, false);
+  const gRight = computeGazeScalar(rightPts, false);
+  assert.ok(gLeft < 0.35);
+  assert.ok(gRight > 0.65);
+
+  const lOut = proc.process({ face: { landmarks: [{ value: leftPts }] } }, 100);
+  assert.equal(lOut.reedColumn, 0);
+
+  const rOut = proc.process({ face: { landmarks: [{ value: rightPts }] } }, 150);
+  assert.equal(rOut.reedColumn, 4);
+
+  // Near boundary 0.59, stays in column 4 until clearing hysteresis (0.59 - 0.022 = 0.568)
+  assert.equal(proc._updateReedColumn(0.58), 4);
+  assert.equal(proc._updateReedColumn(0.55), 3);
+});
+
+test("talking speech-artifact lock mutes air pressure surges and blocks mouth coupler", () => {
+  const proc = new BellowsProcessor();
+  const wideMouth = makeSyntheticLandmarks({ mar: 0.32 });
+
+  // Warm breathing first
+  for (let i = 0; i < 30; i += 1) {
+    proc.process(
+      {
+        face: { landmarks: [{ value: makeSyntheticLandmarks({ mar: 0.05 }) }] },
+        breathing: { upperTrace: [{ value: Math.sin(i * 0.2) }] },
+      },
+      i * 50
+    );
+  }
+
+  // Trigger 6 frames of talking=true alongside sharp chest jitter and wide mouth
+  let out = null;
+  for (let i = 30; i < 36; i += 1) {
+    out = proc.process(
+      {
+        face: {
+          landmarks: [{ value: wideMouth }],
+          talking: [{ detected: true }],
+        },
+        breathing: { upperTrace: [{ value: i * 1.5 }] },
+      },
+      i * 50
+    );
+  }
+
+  assert.equal(out.talking, true);
+  assert.equal(out.valveLockedBySpeech, true);
+  assert.equal(out.bellowsPressure, 0);
+  assert.equal(out.bellowsDirection, "turnaround");
+  assert.equal(out.mouthCouplerActive, false);
+});
+
+test("open mouth without talking triggers hands-free mouthCouplerActive drone valve", () => {
+  const proc = new BellowsProcessor();
+  const wideMouth = makeSyntheticLandmarks({ mar: 0.3 });
+  let out = null;
+  for (let i = 0; i < 6; i += 1) {
+    out = proc.process(
+      {
+        face: {
+          landmarks: [{ value: wideMouth }],
+          talking: [{ detected: false }],
+        },
+      },
+      i * 50
+    );
+  }
+  assert.equal(out.mouthCouplerActive, true);
+  assert.ok(out.mouthApertureRatio > 0.22);
+});
+
+test("blink-on-reopen emits blinkPulse while suppressing 42ms native descent race and long holds", () => {
+  const proc = new BellowsProcessor();
+  const openPts = makeSyntheticLandmarks({ ear: 0.3 });
+  const fallingPts = makeSyntheticLandmarks({ ear: 0.22 }); // < 0.25 floor
+  const closedPts = makeSyntheticLandmarks({ ear: 0.16 }); // < 0.21 threshold
+
+  proc.process({ face: { landmarks: [{ value: openPts }] } }, 100);
+  // Native blinking spike during eyelid descent at ear 0.22 MUST NOT misfire
+  const descent = proc.process(
+    {
+      face: {
+        landmarks: [{ value: fallingPts }],
+        blinking: [{ detected: true }],
+      },
+    },
+    140
+  );
+  assert.equal(descent.blinkPulse, false);
+
+  // Deliberate quick blink (< 620ms) emits blinkPulse on reopen
+  proc.process({ face: { landmarks: [{ value: closedPts }] } }, 200);
+  proc.process({ face: { landmarks: [{ value: closedPts }] } }, 360);
+  const reopen = proc.process({ face: { landmarks: [{ value: openPts }] } }, 450);
+  assert.equal(reopen.blinkPulse, true);
+
+  // Long eye closure (>= 1100ms) fires blinkHold instead of blinkPulse
+  proc.process({ face: { landmarks: [{ value: closedPts }] } }, 1000);
+  const hold = proc.process({ face: { landmarks: [{ value: closedPts }] } }, 2200);
+  assert.equal(hold.blinkHold, true);
+  const afterHold = proc.process({ face: { landmarks: [{ value: openPts }] } }, 2250);
+  assert.equal(afterHold.blinkPulse, false);
+});
+
+test("apnea / quiescent hold sets breathHold and preserves chamber steadiness", () => {
+  const proc = new BellowsProcessor();
+  for (let i = 0; i < 25; i += 1) {
+    proc.process({ breathing: { upperTrace: [{ value: i * 0.2 }] } }, i * 50);
+  }
+  const sdkApnea = proc.process(
+    { breathing: { upperTrace: [{ value: 5 }], apnea: [{ detected: true }] } },
+    1300
+  );
+  assert.equal(sdkApnea.breathHold, true);
+});
+
+test("opt-in cardio pulseRate stays null below 40% confidence and emits >= 40%", () => {
+  const proc = new BellowsProcessor();
+  const lowConf = proc.process(
+    { cardio: { pulseRate: [{ value: 78.4, confidence: 28, stable: false }] } },
+    100
+  );
+  assert.equal(lowConf.pulseRate, null);
+
+  const valid = proc.process(
+    { cardio: { pulseRate: [{ value: 72.6, confidence: 64, stable: true }] } },
+    150
+  );
+  assert.equal(valid.pulseRate, 72.6);
+  assert.equal(valid.pulseConfidence, 64);
+});
+
+test("flatline breath signal drops steadiness toward 22 without NaN", () => {
+  const proc = new BellowsProcessor();
+  let last = null;
+  for (let i = 0; i < 40; i += 1) {
+    last = proc.process({ breathing: { upperTrace: [{ value: 1.5 }] } }, i * 50);
+  }
+  assert.equal(last.breathSteadiness, 22);
+  assert.ok(Number.isFinite(last.bellowsPressure));
+});
+
+test("quiescent breath pause triggers breathHold after >= 900ms following active air", () => {
+  const proc = new BellowsProcessor();
+  for (let i = 0; i < 70; i += 1) {
+    const tSec = (i * 50) / 1000;
+    proc.process(
+      { breathing: { upperTrace: [{ value: Math.sin((2 * Math.PI * tSec) / 3.5) }] } },
+      i * 50
+    );
+  }
+  let last = null;
+  for (let ms = 3550; ms <= 6200; ms += 50) {
+    last = proc.process({ breathing: { upperTrace: [{ value: 0 }] } }, ms);
+  }
+  assert.equal(last.breathHold, true);
+});
+
+test("mouth aperture coupler hysteresis holds until dropping below marReleaseThreshold", () => {
+  const proc = new BellowsProcessor();
+  const wide = makeSyntheticLandmarks({ mar: 0.28 });
+  const middle = makeSyntheticLandmarks({ mar: 0.195 });
+  const closed = makeSyntheticLandmarks({ mar: 0.06 });
+
+  for (let i = 0; i < 5; i += 1) {
+    proc.process({ face: { landmarks: [{ value: wide }] } }, i * 50);
+  }
+  const midOut = proc.process({ face: { landmarks: [{ value: middle }] } }, 300);
+  assert.equal(midOut.mouthCouplerActive, true);
+
+  let closedOut = null;
+  for (let i = 0; i < 5; i += 1) {
+    closedOut = proc.process({ face: { landmarks: [{ value: closed }] } }, 350 + i * 50);
+  }
+  assert.equal(closedOut.mouthCouplerActive, false);
+});
+
+test("setInvertPolarity mutates live polarity cleanly and reset restores neutral chamber", () => {
+  const proc = new BellowsProcessor();
+  proc.setInvertPolarity(true);
+  assert.equal(proc.invertPolarity, true);
+  proc.bellowsPressure = 0.72;
+  proc.bellowsDirection = "draw";
+  proc.reset();
+  assert.equal(proc.bellowsPressure, 0);
+  assert.equal(proc.bellowsDirection, "turnaround");
+  assert.equal(proc.reedColumn, 2);
+});
