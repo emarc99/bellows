@@ -5,4 +5,5 @@ web/dist/
 .env.local
 recordings/*.jsonl
 *.log
+*.tsbuildinfo
 .DS_Store
