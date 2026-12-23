@@ -40,6 +40,7 @@ interface SignalReadoutBarProps {
   onTogglePolarity: () => void;
   onCalibrateNeutral: () => void;
   onResetCalibration: () => void;
+  onReconnectCamera: () => void;
   onSelectCameraId: (id: string) => void;
   onPreviewScrollPng: () => void;
   onDownloadWav: () => void;
@@ -67,6 +68,7 @@ export function SignalReadoutBar({
   onTogglePolarity,
   onCalibrateNeutral,
   onResetCalibration,
+  onReconnectCamera,
   onSelectCameraId,
   onPreviewScrollPng,
   onDownloadWav,
@@ -228,15 +230,28 @@ export function SignalReadoutBar({
               </button>
             )}
           </div>
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={onTogglePolarity}
-              className="inline-flex items-center gap-1.5 rounded border border-[#d6c9b2] bg-white px-2.5 py-1 font-mono text-[11px] text-[#13293d] cursor-pointer"
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>Polarity: {invertPolarity ? "Inverted" : "Standard"}</span>
-            </button>
+          {calStatus?.note && (
+            <p className="text-[11px] font-medium text-[#92400e]">{calStatus.note}</p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onTogglePolarity}
+                className="inline-flex items-center gap-1.5 rounded border border-[#d6c9b2] bg-white px-2.5 py-1 font-mono text-[11px] text-[#13293d] cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Polarity: {invertPolarity ? "Inverted" : "Standard"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onReconnectCamera}
+                className="inline-flex items-center gap-1.5 rounded border border-[#c88a2e]/60 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold text-[#855612] hover:bg-[#f7ebd1] cursor-pointer"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Reconnect Camera</span>
+              </button>
+            </div>
 
             {frame.silhouette && frame.silhouette.length > 0 && (
               <svg

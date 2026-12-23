@@ -21,6 +21,7 @@ export interface CalibrationStatus {
   baselineMar: number | null;
   earBlinkThreshold: number;
   marThreshold: number;
+  note?: string;
 }
 
 export interface BellowsSignalFrame {

@@ -206,6 +206,7 @@ export class BellowsProcessor {
 
   startCalibration(nowMs = Date.now(), durationMs = 3000) {
     this.calibratingUntilMs = nowMs + durationMs;
+    this.calibrationNote = "";
     this._calGaze = [];
     this._calEar = [];
     this._calMar = [];
@@ -226,6 +227,7 @@ export class BellowsProcessor {
       this.marReleaseThreshold = Number(clamp(this.marThreshold - 0.04, 0.14, 0.38).toFixed(3));
     }
     this.calibrated = true;
+    this.calibrationNote = "";
     this.calibratingUntilMs = null;
     this._calGaze = [];
     this._calEar = [];
@@ -237,6 +239,7 @@ export class BellowsProcessor {
     this.baselineEar = null;
     this.baselineMar = null;
     this.calibrated = false;
+    this.calibrationNote = "";
     this.calibratingUntilMs = null;
     this._calGaze = [];
     this._calEar = [];
@@ -245,6 +248,32 @@ export class BellowsProcessor {
     this.nativeBlinkEarFloor = this.baseNativeBlinkEarFloor;
     this.marThreshold = this.baseMarThreshold;
     this.marReleaseThreshold = this.baseMarReleaseThreshold;
+  }
+
+  tickCalibration(nowMs = Date.now()) {
+    if (this.calibratingUntilMs === null || nowMs < this.calibratingUntilMs) {
+      return false;
+    }
+    if (this._calGaze.length >= 5) {
+      const sortedGaze = [...this._calGaze].sort((a, b) => a - b);
+      const calPayload = { neutralGaze: percentile(sortedGaze, 0.5) };
+      if (this._calEar.length >= 5) {
+        const sortedEar = [...this._calEar].sort((a, b) => a - b);
+        calPayload.baselineEar = percentile(sortedEar, 0.5);
+      }
+      if (this._calMar.length >= 5) {
+        const sortedMar = [...this._calMar].sort((a, b) => a - b);
+        calPayload.baselineMar = percentile(sortedMar, 0.5);
+      }
+      this.setCalibration(calPayload);
+      return true;
+    }
+    this.calibratingUntilMs = null;
+    this._calGaze = [];
+    this._calEar = [];
+    this._calMar = [];
+    this.calibrationNote = "No face seen during 3s window — center face & upper chest, then retry.";
+    return true;
   }
 
   getCalibration(nowMs = Date.now()) {
@@ -258,6 +287,7 @@ export class BellowsProcessor {
       baselineMar: this.baselineMar,
       earBlinkThreshold: this.earBlinkThreshold,
       marThreshold: this.marThreshold,
+      note: this.calibrationNote,
     };
   }
 
@@ -441,26 +471,7 @@ export class BellowsProcessor {
       this.longBlinkFired = false;
     }
 
-    if (this.calibratingUntilMs !== null && nowMs >= this.calibratingUntilMs) {
-      if (this._calGaze.length >= 5) {
-        const sortedGaze = [...this._calGaze].sort((a, b) => a - b);
-        const calPayload = { neutralGaze: percentile(sortedGaze, 0.5) };
-        if (this._calEar.length >= 5) {
-          const sortedEar = [...this._calEar].sort((a, b) => a - b);
-          calPayload.baselineEar = percentile(sortedEar, 0.5);
-        }
-        if (this._calMar.length >= 5) {
-          const sortedMar = [...this._calMar].sort((a, b) => a - b);
-          calPayload.baselineMar = percentile(sortedMar, 0.5);
-        }
-        this.setCalibration(calPayload);
-      } else {
-        this.calibratingUntilMs = null;
-        this._calGaze = [];
-        this._calEar = [];
-        this._calMar = [];
-      }
-    }
+    this.tickCalibration(nowMs);
 
     // 2. Native blinking fallback (guarded against 42ms eyelid-descent race < nativeBlinkEarFloor)
     const nativeBlink = (m.face?.blinking || []).some((b) => Boolean(b?.detected));

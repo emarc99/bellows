@@ -6,13 +6,33 @@ import { WebSocketServer } from "ws";
 import {
   SmartSpectraSDK,
   CameraSelection,
-  faceMetrics,
-  breathingMetrics,
-  cardioMetrics,
+  MetricType,
   SmartSpectraErrorCode,
   ValidationCode,
   ProcessingStatus,
 } from "@smartspectra/node-sdk";
+
+const BASE_METRICS = [
+  MetricType.FACE_LANDMARKS,
+  MetricType.BLINKING,
+  MetricType.TALKING,
+  MetricType.CHEST_BREATHING,
+  MetricType.ABDOMEN_BREATHING,
+  MetricType.BREATHING_RATE,
+  MetricType.APNEA,
+];
+
+const VALIDATION_FALLBACK_HINTS = {
+  kNoFaceFound:
+    "No face detected — check camera privacy shutter, sit ~50 cm back with face & upper chest lit.",
+  kChestNotVisible: "Tilt screen slightly down so your upper chest is in frame.",
+  kTooDark: "Room is too dim — add front lighting on face and chest.",
+  kFaceTooClose: "Move back slightly so face and shoulders fit in frame.",
+  kFaceTooFar: "Move closer to the camera.",
+  kFaceNotCentered: "Center your face and shoulders in the frame.",
+  kCameraTuning: "Camera auto-exposure tuning — hold still for a moment.",
+  kFrameRateTooLow: "Camera FPS low — plug laptop in or close heavy apps.",
+};
 import { decodeMetrics } from "@smartspectra/node-sdk/messages";
 import { BellowsProcessor } from "./bellows-processor.mjs";
 
@@ -194,6 +214,13 @@ async function main() {
   const fpsTimer = setInterval(() => {
     currentFps = packetsInWindow;
     packetsInWindow = 0;
+    const calChanged = processor.tickCalibration(Date.now());
+    if (calChanged || processor.calibratingUntilMs !== null) {
+      const cal = processor.getCalibration();
+      prevCalActive = cal.active;
+      prevCalibrated = cal.calibrated;
+      broadcast(buildStatusPayload());
+    }
   }, 1000);
 
   const clients = new Set();
@@ -322,8 +349,8 @@ async function main() {
     broadcast(buildStatusPayload());
 
     const requestedMetrics = nextConfig.enableCardio
-      ? [...faceMetrics, ...breathingMetrics, ...cardioMetrics]
-      : [...faceMetrics, ...breathingMetrics];
+      ? [...BASE_METRICS, MetricType.PULSE_RATE]
+      : BASE_METRICS;
 
     const instance = new SmartSpectraSDK({
       apiKey,
@@ -362,7 +389,14 @@ async function main() {
 
     instance.on("validationStatus", (code, _ts, hint) => {
       const nextValidation = VALIDATION_NAMES.get(code) || String(code);
-      const nextHint = hint || "";
+      const rawHint = (hint || "").trim();
+      const nextHint =
+        !rawHint || rawHint.toLowerCase() === "no face found."
+          ? VALIDATION_FALLBACK_HINTS[nextValidation] || rawHint
+          : rawHint;
+      if (code === ValidationCode.kOk && sdk === instance && activeState === "starting") {
+        activeState = "running";
+      }
       if (nextValidation === latestValidation && nextHint === latestHint) {
         return;
       }

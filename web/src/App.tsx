@@ -585,6 +585,21 @@ export default function App() {
     }
   }
 
+  function handleReconnectCamera() {
+    if (wsRef.current && wsRef.current.readyState === 1) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: "start",
+          cameraId: selectedCameraId || null,
+          enableCardio: enableCardioOptIn,
+          invertPolarity,
+        })
+      );
+      return;
+    }
+    void enterWebcam();
+  }
+
   function handlePreviewScrollPng() {
     const url = renderMusicRollPngDataUrl({
       scoreTitle: selectedScore.title,
@@ -756,6 +771,7 @@ export default function App() {
               onTogglePolarity={handleTogglePolarity}
               onCalibrateNeutral={handleCalibrateNeutral}
               onResetCalibration={handleResetCalibration}
+              onReconnectCamera={handleReconnectCamera}
               onSelectCameraId={handleChangeCameraId}
               onPreviewScrollPng={handlePreviewScrollPng}
               onDownloadWav={handleDownloadWav}

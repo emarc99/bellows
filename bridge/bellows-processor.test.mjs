@@ -508,3 +508,16 @@ test("rawScalars offline reprocessing matches landmark column, mouth vent, and b
   assert.equal(rawOut.blinkPulse, true);
   assert.equal(lmOut.blinkPulse, true);
 });
+
+test("tickCalibration cancels cleanly with note when 0 face frames arrive during 3s window", () => {
+  const proc = new BellowsProcessor();
+  proc.startCalibration(0, 3000);
+  assert.equal(proc.tickCalibration(1500), false);
+  assert.equal(proc.getCalibration(1500).active, true);
+
+  assert.equal(proc.tickCalibration(3100), true);
+  const status = proc.getCalibration(3100);
+  assert.equal(status.active, false);
+  assert.equal(status.calibrated, false);
+  assert.match(status.note, /No face seen during 3s window/i);
+});
