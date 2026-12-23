@@ -19,7 +19,6 @@ const BASE_METRICS = [
   MetricType.CHEST_BREATHING,
   MetricType.ABDOMEN_BREATHING,
   MetricType.BREATHING_RATE,
-  MetricType.APNEA,
 ];
 
 const VALIDATION_FALLBACK_HINTS = {
@@ -472,7 +471,19 @@ async function main() {
       broadcast(signalMsg);
     });
 
-    instance.start();
+    try {
+      instance.start();
+    } catch (err) {
+      const codeNum = typeof err?.code === "number" ? err.code : null;
+      lastErrorCode = codeNum !== null ? ERROR_NAMES.get(codeNum) || `code_${codeNum}` : "start_failed";
+      lastError = err?.message || String(err);
+      activeState = "error";
+      activeSourceConfig = null;
+      activeEnableCardio = false;
+      sdk = null;
+      console.error(`[bellows] instance.start() failed (${lastErrorCode}): ${lastError}`);
+      broadcast(buildStatusPayload());
+    }
   }
 
   function startCapture(config = {}) {
