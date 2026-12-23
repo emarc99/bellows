@@ -18,9 +18,11 @@ import {
 } from "./data/scores";
 import type {
   BellowsSignalFrame,
+  BridgeEnvironment,
   BridgeStatus,
   ControlMode,
   InputSourceMode,
+  ReplayMetadata,
 } from "./types/bellows";
 import { renderMusicRollPngDataUrl } from "./utils/exportRoll";
 
@@ -52,8 +54,10 @@ const NEUTRAL_FRAME: BellowsSignalFrame = {
 
 export default function App() {
   const [sourceMode, setSourceMode] = useState<InputSourceMode>("gate");
+  const [bridgeEnv, setBridgeEnv] = useState<BridgeEnvironment>("checking");
   const [cameraConsent, setCameraConsent] = useState(false);
   const [enableCardioOptIn, setEnableCardioOptIn] = useState(false);
+  const [replayMeta, setReplayMeta] = useState<ReplayMetadata | null>(null);
 
   const [selectedScoreId, setSelectedScoreId] = useState(CONCERTINA_SCORES[0].id);
   const [showPhraseScore, setShowPhraseScore] = useState(true);
@@ -368,6 +372,28 @@ export default function App() {
     return () => clearInterval(timer);
   }, [sourceMode, autoBreathe, selectedScore]);
 
+  // Probe GET /health to distinguish Local SmartSpectra Bridge vs Hosted Static Preview
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/health", { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) return false;
+        const ct = res.headers.get("content-type") || "";
+        if (!ct.includes("application/json")) return false;
+        const data = await res.json();
+        return Boolean(data?.ok === true);
+      })
+      .then((isLocal) => {
+        if (!cancelled) setBridgeEnv(isLocal ? "local" : "hosted");
+      })
+      .catch(() => {
+        if (!cancelled) setBridgeEnv("hosted");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   // Replay 4Hz Recorded Calibration / Sitting loop
   useEffect(() => {
     if (sourceMode !== "replay") return;
@@ -380,6 +406,23 @@ export default function App() {
         if (cancelled) return;
         const frames = (data.frames ?? []) as BellowsSignalFrame[];
         if (frames.length === 0) return;
+
+        const firstT = Number(frames[0]?.t ?? 0);
+        const lastT = Number(frames[frames.length - 1]?.t ?? firstT);
+        const durationSec = Number(
+          typeof data.durationSec === "number"
+            ? data.durationSec
+            : Math.max(0, lastT - firstT).toFixed(1)
+        );
+        setReplayMeta({
+          source:
+            typeof data.source === "string" && data.source.trim()
+              ? data.source
+              : "Recorded Sitting (Replay)",
+          kind: typeof data.kind === "string" ? data.kind : "recorded_sitting",
+          frameCount: frames.length,
+          durationSec,
+        });
 
         let idx = 0;
         timer = setInterval(() => {
@@ -461,6 +504,23 @@ export default function App() {
     };
   }, [sourceMode]);
 
+  // Escape closes the scroll preview modal or immediately stops live webcam capture
+  useEffect(() => {
+    function onEscape(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      if (scrollPreviewUrl) {
+        setScrollPreviewUrl(null);
+        return;
+      }
+      if (sourceMode === "webcam") {
+        teardownSource();
+        setSourceMode("gate");
+      }
+    }
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [scrollPreviewUrl, sourceMode]);
+
   // Keep muted state reflected immediately when toggled
   useEffect(() => {
     if (muted) {
@@ -513,6 +573,18 @@ export default function App() {
     }
   }
 
+  function handleCalibrateNeutral() {
+    if (wsRef.current && wsRef.current.readyState === 1) {
+      wsRef.current.send(JSON.stringify({ type: "calibrate_neutral", durationMs: 3000 }));
+    }
+  }
+
+  function handleResetCalibration() {
+    if (wsRef.current && wsRef.current.readyState === 1) {
+      wsRef.current.send(JSON.stringify({ type: "reset_calibration" }));
+    }
+  }
+
   function handlePreviewScrollPng() {
     const url = renderMusicRollPngDataUrl({
       scoreTitle: selectedScore.title,
@@ -520,7 +592,7 @@ export default function App() {
         sourceMode === "webcam"
           ? "Live SmartSpectra Camera"
           : sourceMode === "replay"
-            ? "BELLOWS Calibration Sitting"
+            ? replayMeta?.source ?? "Recorded Sitting (Replay)"
             : "Practice Bench",
       samples,
       metrics,
@@ -574,6 +646,19 @@ export default function App() {
               <span>Consent Gate</span>
             </button>
           )}
+          {sourceMode === "webcam" && (
+            <button
+              type="button"
+              onClick={() => {
+                teardownSource();
+                setSourceMode("gate");
+              }}
+              className="inline-flex items-center gap-1.5 rounded border border-[#c8553d] bg-[#fef2f0] px-2.5 py-1.5 font-semibold text-[#c8553d] hover:bg-[#fde3df] cursor-pointer"
+            >
+              <span className="h-2 w-2 rounded-full bg-[#c8553d] animate-pulse" />
+              <span>CAMERA ON · ESC TO STOP</span>
+            </button>
+          )}
           <span className="px-2.5 py-1.5 rounded border border-[#1f7a6b]/35 bg-[#ecfdf5] text-[#1f7a6b]">
             Source: {sourceMode.toUpperCase()}
           </span>
@@ -582,6 +667,7 @@ export default function App() {
 
       {sourceMode === "gate" ? (
         <ConsentGate
+          bridgeEnv={bridgeEnv}
           cameraConsent={cameraConsent}
           enableCardioOptIn={enableCardioOptIn}
           onToggleCameraConsent={setCameraConsent}
@@ -642,6 +728,7 @@ export default function App() {
               invertPolarity={invertPolarity}
               selectedCameraId={selectedCameraId}
               enableCardioOptIn={enableCardioOptIn}
+              replayMeta={replayMeta}
               replayProgressPct={replayProgressPct}
               isExportingWav={isExportingWav}
               onChangeControlMode={(nextMode) => {
@@ -667,6 +754,8 @@ export default function App() {
                 });
               }}
               onTogglePolarity={handleTogglePolarity}
+              onCalibrateNeutral={handleCalibrateNeutral}
+              onResetCalibration={handleResetCalibration}
               onSelectCameraId={handleChangeCameraId}
               onPreviewScrollPng={handlePreviewScrollPng}
               onDownloadWav={handleDownloadWav}

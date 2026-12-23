@@ -1,6 +1,8 @@
 import { Camera, Film, Keyboard, ShieldCheck, Volume2 } from "lucide-react";
+import type { BridgeEnvironment } from "../types/bellows";
 
 interface ConsentGateProps {
+  bridgeEnv: BridgeEnvironment;
   cameraConsent: boolean;
   enableCardioOptIn: boolean;
   onToggleCameraConsent: (val: boolean) => void;
@@ -11,6 +13,7 @@ interface ConsentGateProps {
 }
 
 export function ConsentGate({
+  bridgeEnv,
   cameraConsent,
   enableCardioOptIn,
   onToggleCameraConsent,
@@ -19,6 +22,7 @@ export function ConsentGate({
   onEnterReplay,
   onConnectWebcam,
 }: ConsentGateProps) {
+  const isHosted = bridgeEnv === "hosted";
   return (
     <section className="max-w-4xl mx-auto rounded-2xl border-2 border-[#2c1810] bg-[#fffaf0] p-6 sm:p-8 shadow-sm space-y-6">
       <div className="border-b border-[#ddd2be] pb-4 flex flex-wrap items-start justify-between gap-4">
@@ -30,9 +34,16 @@ export function ConsentGate({
             Sit Before the Concertina Bench
           </h2>
         </div>
-        <span className="font-mono text-[11px] px-2.5 py-1 rounded border border-[#1f7a6b]/40 bg-[#ecfdf5] text-[#1f7a6b]">
-          Camera: OFF by Default
-        </span>
+        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+          {isHosted && (
+            <span className="px-2.5 py-1 rounded border border-[#c88a2e]/50 bg-[#fdf6e7] text-[#855612]">
+              Hosted Browser Preview (Practice + Replay)
+            </span>
+          )}
+          <span className="px-2.5 py-1 rounded border border-[#1f7a6b]/40 bg-[#ecfdf5] text-[#1f7a6b]">
+            Camera: OFF by Default
+          </span>
+        </div>
       </div>
 
       {/* Concise Data Handling & §7.4 Disclosure */}
@@ -127,27 +138,29 @@ export function ConsentGate({
         >
           <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-[#1f7a6b]">
             <Film className="w-4 h-4" />
-            <span>Replay Sitting (60s)</span>
+            <span>Replay Sitting (Recorded)</span>
           </div>
           <p className="text-[11px] text-[#42525b]">
-            Stream a 60s BellowsProcessor sitting across 5 gaze columns, mouth vent, speech lock &amp; pulse gate.
+            Stream the recorded BellowsProcessor sitting across 5 gaze columns, mouth vent, speech lock &amp; pulse gate.
           </p>
         </button>
 
         <button
           type="button"
-          disabled={!cameraConsent}
+          disabled={!cameraConsent || isHosted}
           onClick={onConnectWebcam}
           className="flex flex-col items-start gap-1.5 rounded-xl border-2 border-[#c88a2e] bg-[#fdf6e7] p-4 text-left text-[#2c1810] hover:bg-[#f7ebd1] transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
         >
           <div className="flex items-center gap-2 font-mono text-xs font-bold uppercase text-[#a36a17]">
             <Camera className="w-4 h-4" />
-            <span>Connect Live Camera</span>
+            <span>{isHosted ? "Local Bridge Only" : "Connect Live Camera"}</span>
           </div>
           <p className="text-[11px] text-[#5f666d]">
-            {cameraConsent
-              ? "Start local SmartSpectra 960×540 stream on port 4299."
-              : "Tick camera consent above to unlock live bridge capture."}
+            {isHosted
+              ? "Hosted static preview — Practice Bench & Recorded Sitting Replay work right here. Clone & run npm start locally for live SmartSpectra camera."
+              : cameraConsent
+                ? "Start local SmartSpectra 960×540 stream on port 4299."
+                : "Tick camera consent above to unlock live bridge capture."}
           </p>
         </button>
       </div>

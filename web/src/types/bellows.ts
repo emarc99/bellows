@@ -12,11 +12,23 @@ export interface CameraInfo {
   lensType: string;
 }
 
+export interface CalibrationStatus {
+  active: boolean;
+  calibrated: boolean;
+  remainingMs: number;
+  neutralGaze: number;
+  baselineEar: number | null;
+  baselineMar: number | null;
+  earBlinkThreshold: number;
+  marThreshold: number;
+}
+
 export interface BellowsSignalFrame {
   ts: number;
   t?: number;
   fps?: number;
   faceDetected: boolean;
+  faceLostPaused?: boolean;
   bellowsPosition: number; // 0..1
   bellowsPressure: number; // -1..1
   bellowsDirection: BellowsDirection;
@@ -38,6 +50,14 @@ export interface BellowsSignalFrame {
   pulseConfidence: number;
   pulseStable: boolean;
   silhouette?: SilhouettePoint[] | null;
+  calibration?: CalibrationStatus;
+}
+
+export interface ReplayMetadata {
+  source: string;
+  kind: string;
+  frameCount: number;
+  durationSec: number;
 }
 
 export interface BridgeStatus {
@@ -53,7 +73,9 @@ export interface BridgeStatus {
   validationHint: string;
   error: string | null;
   errorCode: string | null;
+  calibration?: CalibrationStatus;
 }
 
+export type BridgeEnvironment = "checking" | "local" | "hosted";
 export type InputSourceMode = "gate" | "practice" | "replay" | "webcam";
 export type ControlMode = "hands-free" | "keys-plus-breath";

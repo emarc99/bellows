@@ -15,6 +15,7 @@ import type {
   BridgeStatus,
   ControlMode,
   InputSourceMode,
+  ReplayMetadata,
 } from "../types/bellows";
 
 interface SignalReadoutBarProps {
@@ -28,6 +29,7 @@ interface SignalReadoutBarProps {
   selectedCameraId: string;
   enableCardioOptIn: boolean;
   richChord: boolean;
+  replayMeta: ReplayMetadata | null;
   replayProgressPct: number;
   isExportingWav: boolean;
   onChangeControlMode: (mode: ControlMode) => void;
@@ -36,6 +38,8 @@ interface SignalReadoutBarProps {
   onToggleMuted: () => void;
   onToggleRichChord: () => void;
   onTogglePolarity: () => void;
+  onCalibrateNeutral: () => void;
+  onResetCalibration: () => void;
   onSelectCameraId: (id: string) => void;
   onPreviewScrollPng: () => void;
   onDownloadWav: () => void;
@@ -52,6 +56,7 @@ export function SignalReadoutBar({
   selectedCameraId,
   enableCardioOptIn,
   richChord,
+  replayMeta,
   replayProgressPct,
   isExportingWav,
   onChangeControlMode,
@@ -60,10 +65,13 @@ export function SignalReadoutBar({
   onToggleMuted,
   onToggleRichChord,
   onTogglePolarity,
+  onCalibrateNeutral,
+  onResetCalibration,
   onSelectCameraId,
   onPreviewScrollPng,
   onDownloadWav,
 }: SignalReadoutBarProps) {
+  const calStatus = frame.calibration ?? bridgeStatus?.calibration;
   const chestPct = Math.round((1 - frame.diaphragmShare) * 100);
   const diaphragmPct = Math.round(frame.diaphragmShare * 100);
 
@@ -154,7 +162,8 @@ export function SignalReadoutBar({
             />
           </div>
           <p className="text-[11px] text-[#42525b]">
-            Streaming <code>230</code> <code>BellowsProcessor</code> keyframes across 5 gaze columns,
+            Streaming <code>{replayMeta?.frameCount ?? "—"}</code> keyframes
+            {replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""} across 5 gaze columns,
             dynamic diaphragm depth, mouth-vent drone, speech lock &amp; opt-in pulse gate.
           </p>
         </div>
@@ -189,6 +198,36 @@ export function SignalReadoutBar({
               ))}
             </select>
           )}
+          {frame.faceLostPaused && (
+            <div className="rounded border border-[#c88a2e] bg-[#fef3c7] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#92400e]">
+              Face out of view — reeds paused
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={Boolean(calStatus?.active)}
+              onClick={onCalibrateNeutral}
+              className="inline-flex items-center gap-1 rounded border border-[#1f7a6b] bg-[#ecfdf5] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#1f7a6b] hover:bg-[#d8f6ea] cursor-pointer disabled:opacity-60"
+            >
+              <span>
+                {calStatus?.active
+                  ? `Calibrating (${Math.ceil((calStatus.remainingMs ?? 0) / 1000)}s)...`
+                  : calStatus?.calibrated
+                    ? `Calibrated (center ${calStatus.neutralGaze.toFixed(2)})`
+                    : "Calibrate Neutral (3s)"}
+              </span>
+            </button>
+            {calStatus?.calibrated && (
+              <button
+                type="button"
+                onClick={onResetCalibration}
+                className="rounded border border-[#d6c9b2] bg-white px-2 py-1 font-mono text-[10px] text-[#5f666d] hover:text-[#2c1810] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+          </div>
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
