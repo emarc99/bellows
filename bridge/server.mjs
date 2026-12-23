@@ -233,8 +233,12 @@ async function main() {
       validationHint: latestHint,
       error: lastError,
       errorCode: lastErrorCode,
+      calibration: processor.getCalibration(),
     };
   }
+
+  let prevCalActive = false;
+  let prevCalibrated = false;
 
   async function _stopCaptureInner(reason = "stopped") {
     if (!sdk) {
@@ -404,15 +408,32 @@ async function main() {
         ...out,
       };
       if (recordStream) {
-        const { silhouette: _omitSil, ...compact } = out;
+        const { silhouette: _omitSil, raw: rawTelemetry, ...compact } = out;
         recordStream.write(
           `${JSON.stringify({
-            t: Number(((nowMs - recordStartedAt) / 1000).toFixed(2)),
+            t: Number(((nowMs - recordStartedAt) / 1000).toFixed(3)),
             fps: currentFps,
+            validation: latestValidation,
             ...compact,
+            raw: {
+              ...rawTelemetry,
+              breathRate: decoded?.breathing?.rate?.at(-1)?.value ?? null,
+              breathConfidence: decoded?.breathing?.rate?.at(-1)?.confidence ?? 0,
+              pulseRate: decoded?.cardio?.pulseRate?.at(-1)?.value ?? null,
+              pulseConfidence: decoded?.cardio?.pulseRate?.at(-1)?.confidence ?? 0,
+              pulseStable: Boolean(decoded?.cardio?.pulseRate?.at(-1)?.stable),
+              apnea: Boolean((decoded?.breathing?.apnea || []).some((a) => Boolean(a?.detected))),
+            },
           })}\n`
         );
         recordedCount += 1;
+      }
+      const calActive = Boolean(out.calibration?.active);
+      const calDone = Boolean(out.calibration?.calibrated);
+      if (calActive !== prevCalActive || calDone !== prevCalibrated) {
+        prevCalActive = calActive;
+        prevCalibrated = calDone;
+        broadcast(buildStatusPayload());
       }
       broadcast(signalMsg);
     });
@@ -491,6 +512,15 @@ async function main() {
         ws.send(JSON.stringify(buildStatusPayload()));
       } else if (msg?.type === "set_polarity") {
         processor.setInvertPolarity(Boolean(msg.invertPolarity));
+        broadcast(buildStatusPayload());
+      } else if (msg?.type === "calibrate_neutral") {
+        processor.startCalibration(Date.now(), Number(msg.durationMs) || 3000);
+        prevCalActive = true;
+        broadcast(buildStatusPayload());
+      } else if (msg?.type === "reset_calibration") {
+        processor.resetCalibration();
+        prevCalActive = false;
+        prevCalibrated = false;
         broadcast(buildStatusPayload());
       } else if (msg?.type === "start") {
         retryCount = 0;

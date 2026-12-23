@@ -11,6 +11,7 @@
     "start": "node bridge/server.mjs",
     "test": "node --test bridge/bellows-processor.test.mjs scripts/compile-sitting.test.mjs",
     "verify-sample": "node scripts/verify-sample.mjs",
+    "analyze-sitting": "node scripts/analyze-sitting.mjs",
     "check": "npm test && npm run verify-sample && npm run build"
   },
   "dependencies": {
