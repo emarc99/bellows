@@ -29,8 +29,8 @@ const SILHOUETTE_OVAL = [
   172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
 ];
 
-const COLUMN_BOUNDARIES = [0.41, 0.47, 0.53, 0.59];
-const COLUMN_HYSTERESIS = 0.022;
+const COLUMN_OFFSETS = [-0.070, -0.026, 0.026, 0.070];
+const COLUMN_HYSTERESIS = 0.008;
 
 function dist(a, b) {
   const dx = (a?.x ?? 0) - (b?.x ?? 0);
@@ -187,14 +187,15 @@ export class BellowsProcessor {
     this.baseEarBlinkThreshold = options.earBlinkThreshold ?? 0.21;
     this.baseNativeBlinkEarFloor = options.nativeBlinkEarFloor ?? 0.25;
     this.minBlinkGapMs = options.minBlinkGapMs ?? 360;
-    this.maxQuickBlinkMs = options.maxQuickBlinkMs ?? 620;
-    this.longBlinkMs = options.longBlinkMs ?? 1100;
+    this.maxQuickBlinkMs = options.maxQuickBlinkMs ?? 520;
+    this.longBlinkMs = options.longBlinkMs ?? 850;
+    this.blinkGapBridgeMs = options.blinkGapBridgeMs ?? 180;
     this.talkingOnsetFrames = options.talkingOnsetFrames ?? 5;
     this.talkingHoldMs = options.talkingHoldMs ?? 900;
     this.baseMarThreshold = options.marThreshold ?? 0.22;
     this.baseMarReleaseThreshold = options.marReleaseThreshold ?? 0.18;
     this.marOnsetFrames = options.marOnsetFrames ?? 4;
-    this.gazeAlpha = options.gazeAlpha ?? 0.26;
+    this.gazeAlpha = options.gazeAlpha ?? 0.40;
     this.pulseConfidenceMin = options.pulseConfidenceMin ?? 40;
     this.missingFacePauseMs = options.missingFacePauseMs ?? 900;
     this.reset();
@@ -218,8 +219,8 @@ export class BellowsProcessor {
     }
     if (typeof baselineEar === "number" && Number.isFinite(baselineEar) && baselineEar > 0.1) {
       this.baselineEar = Number(baselineEar.toFixed(3));
-      this.earBlinkThreshold = Number(clamp(baselineEar * 0.72, 0.14, 0.23).toFixed(3));
-      this.nativeBlinkEarFloor = Number(clamp(this.earBlinkThreshold + 0.04, 0.19, 0.27).toFixed(3));
+      this.earBlinkThreshold = Number(clamp(baselineEar * 0.80, 0.16, 0.295).toFixed(3));
+      this.nativeBlinkEarFloor = Number(clamp(this.earBlinkThreshold + 0.03, 0.20, 0.33).toFixed(3));
     }
     if (typeof baselineMar === "number" && Number.isFinite(baselineMar) && baselineMar >= 0) {
       this.baselineMar = Number(baselineMar.toFixed(3));
@@ -312,6 +313,7 @@ export class BellowsProcessor {
     this.lastEar = null;
     this.wasLowEar = false;
     this.eyesClosedSinceMs = null;
+    this.lastLowEarMs = null;
     this.longBlinkFired = false;
     this.lastBlinkEmitMs = -Infinity;
 
@@ -320,8 +322,15 @@ export class BellowsProcessor {
     this.talking = false;
 
     this.marEma = 0;
+    this.marHistory = [];
+    this.mouthOpenSinceMs = null;
     this.marOpenStreak = 0;
     this.mouthCouplerActive = false;
+
+    this.lastLandmarkSig = null;
+    this.lastLandmarkTs = null;
+    this.frozenLandmarkStreak = 0;
+    this.landmarksFrozen = false;
 
     this.latestPulseRate = null;
     this.latestPulseConfidence = 0;
@@ -334,8 +343,7 @@ export class BellowsProcessor {
   }
 
   _updateReedColumn(gazeScalar) {
-    const offset = this.neutralGaze - 0.5;
-    const bounds = COLUMN_BOUNDARIES.map((b) => clamp(b + offset, 0.08, 0.92));
+    const bounds = COLUMN_OFFSETS.map((off) => clamp(this.neutralGaze + off, 0.08, 0.92));
     let col = this.reedColumn;
     while (col > 0 && gazeScalar < bounds[col - 1] - COLUMN_HYSTERESIS) {
       col -= 1;
@@ -373,6 +381,7 @@ export class BellowsProcessor {
     let earRaw = null;
     let gazeRaw = null;
     let marRaw = null;
+    let explicitLandmarkTs = null;
 
     // 1. Face Landmarks (or rawScalars during offline reprocessing):
     //    EAR blink-on-reopen, scale-invariant Gaze Column, Mouth Aperture Coupler, Silhouette
@@ -380,6 +389,9 @@ export class BellowsProcessor {
     if (landmarkFrames.length > 0) {
       const latest = landmarkFrames[landmarkFrames.length - 1];
       const pts = latest?.value || [];
+      if (typeof latest?.timestamp === "number" && latest.timestamp > 0) {
+        explicitLandmarkTs = latest.timestamp;
+      }
       if (pts.length >= 468) {
         faceDetected = true;
         earRaw = computeMeanEar(pts);
@@ -389,6 +401,9 @@ export class BellowsProcessor {
       }
     } else if (m.rawScalars) {
       faceDetected = Boolean(m.rawScalars.faceDetected);
+      if (typeof m.rawScalars.timestamp === "number" && m.rawScalars.timestamp > 0) {
+        explicitLandmarkTs = m.rawScalars.timestamp;
+      }
       if (faceDetected) {
         earRaw =
           typeof m.rawScalars.earRaw === "number" && Number.isFinite(m.rawScalars.earRaw)
@@ -409,66 +424,137 @@ export class BellowsProcessor {
       this.lastFaceDetectedMs = nowMs;
       this.faceLostPaused = false;
 
-      if (this.calibratingUntilMs !== null) {
-        if (gazeRaw !== null) this._calGaze.push(gazeRaw);
-        if (earRaw !== null) this._calEar.push(earRaw);
-        if (marRaw !== null) this._calMar.push(marRaw);
+      const sig = `${gazeRaw !== null ? gazeRaw.toFixed(4) : "n"}|${
+        earRaw !== null ? earRaw.toFixed(4) : "n"
+      }|${marRaw !== null ? marRaw.toFixed(4) : "n"}`;
+      const sameSig = sig === this.lastLandmarkSig;
+      const sameExplicitTs =
+        explicitLandmarkTs !== null &&
+        this.lastLandmarkTs !== null &&
+        explicitLandmarkTs === this.lastLandmarkTs;
+      if (sameSig || sameExplicitTs) {
+        this.frozenLandmarkStreak += 1;
+      } else {
+        this.frozenLandmarkStreak = 1;
+        this.lastLandmarkSig = sig;
       }
+      this.lastLandmarkTs = explicitLandmarkTs;
+      const isEdgeGaze = gazeRaw !== null && Math.abs(gazeRaw - this.neutralGaze) >= 0.095;
+      this.landmarksFrozen = this.frozenLandmarkStreak >= 12 && (isEdgeGaze || sameExplicitTs);
 
-      if (earRaw !== null) {
-        this.lastEar = earRaw;
-        const isLow = earRaw < this.earBlinkThreshold;
-        if (isLow && !this.wasLowEar) {
-          this.eyesClosedSinceMs = nowMs;
-          this.longBlinkFired = false;
-        } else if (isLow && this.eyesClosedSinceMs !== null) {
-          closedDurationOnFrame = nowMs - this.eyesClosedSinceMs;
-          if (!this.longBlinkFired && closedDurationOnFrame >= this.longBlinkMs) {
-            blinkHold = true;
-            this.longBlinkFired = true;
-          }
-        } else if (!isLow && this.wasLowEar && this.eyesClosedSinceMs !== null) {
-          closedDurationOnFrame = nowMs - this.eyesClosedSinceMs;
-          if (
-            !this.longBlinkFired &&
-            closedDurationOnFrame < this.maxQuickBlinkMs &&
-            nowMs - this.lastBlinkEmitMs >= this.minBlinkGapMs
-          ) {
-            blinkPulse = true;
-            this.lastBlinkEmitMs = nowMs;
-          }
-          this.eyesClosedSinceMs = null;
-          this.longBlinkFired = false;
-        } else if (!isLow) {
-          this.eyesClosedSinceMs = null;
-          this.longBlinkFired = false;
-        }
-        this.wasLowEar = isLow;
-      }
-
-      if (gazeRaw !== null) {
-        this.gazeEma = this.gazeEma * (1 - this.gazeAlpha) + gazeRaw * this.gazeAlpha;
+      if (this.landmarksFrozen) {
+        // Edge-cone tracker froze on stale coordinates: relax gaze smoothly toward neutral
+        // and skip calibration, blink, and mouth-vent triggers until fresh landmarks arrive.
+        this.gazeEma = this.gazeEma * 0.9 + this.neutralGaze * 0.1;
         this._updateReedColumn(this.gazeEma);
-      }
+        this.mouthOpenSinceMs = null;
+        this.marOpenStreak = 0;
+        this.mouthCouplerActive = false;
+      } else {
+        if (this.calibratingUntilMs !== null) {
+          if (gazeRaw !== null) this._calGaze.push(gazeRaw);
+          if (earRaw !== null) this._calEar.push(earRaw);
+          if (marRaw !== null) this._calMar.push(marRaw);
+        }
 
-      if (marRaw !== null) {
-        this.marEma = this.marEma * 0.55 + marRaw * 0.45;
+        if (earRaw !== null) {
+          this.lastEar = earRaw;
+          const isLow = earRaw < this.earBlinkThreshold;
+          if (isLow) {
+            if (!this.wasLowEar) {
+              const canBridge =
+                this.eyesClosedSinceMs !== null &&
+                this.lastLowEarMs !== null &&
+                nowMs - this.lastLowEarMs < this.blinkGapBridgeMs;
+              if (!canBridge) {
+                this.eyesClosedSinceMs = nowMs;
+                this.longBlinkFired = false;
+              }
+            }
+            this.lastLowEarMs = nowMs;
+            closedDurationOnFrame = nowMs - this.eyesClosedSinceMs;
+            if (!this.longBlinkFired && closedDurationOnFrame >= this.longBlinkMs) {
+              blinkHold = true;
+              this.longBlinkFired = true;
+            }
+            this.wasLowEar = true;
+          } else {
+            if (this.eyesClosedSinceMs !== null) {
+              const elapsedSinceStart = nowMs - this.eyesClosedSinceMs;
+              const gapSinceLow =
+                this.lastLowEarMs !== null ? nowMs - this.lastLowEarMs : Infinity;
+              if (elapsedSinceStart >= 260 && gapSinceLow < this.blinkGapBridgeMs) {
+                // Bridge brief >= 260ms eyelid jitter pops above threshold (< 180ms)
+                closedDurationOnFrame = elapsedSinceStart;
+              } else {
+                const finalizedDuration =
+                  elapsedSinceStart >= 260 && this.lastLowEarMs !== null
+                    ? this.lastLowEarMs - this.eyesClosedSinceMs
+                    : elapsedSinceStart;
+                closedDurationOnFrame = finalizedDuration;
+                if (
+                  !this.longBlinkFired &&
+                  finalizedDuration < this.maxQuickBlinkMs &&
+                  nowMs - this.lastBlinkEmitMs >= this.minBlinkGapMs
+                ) {
+                  blinkPulse = true;
+                  this.lastBlinkEmitMs = nowMs;
+                }
+                this.eyesClosedSinceMs = null;
+                this.lastLowEarMs = null;
+                this.longBlinkFired = false;
+              }
+            }
+            this.wasLowEar = false;
+          }
+        }
+
+        if (gazeRaw !== null) {
+          this.gazeEma = this.gazeEma * (1 - this.gazeAlpha) + gazeRaw * this.gazeAlpha;
+          this._updateReedColumn(this.gazeEma);
+        }
+
+        if (marRaw !== null) {
+          this.marEma = this.marEma * 0.55 + marRaw * 0.45;
+          this.marHistory.push({ ts: nowMs, mar: marRaw });
+          const marCutoff = nowMs - 500;
+          while (this.marHistory.length > 0 && this.marHistory[0].ts < marCutoff) {
+            this.marHistory.shift();
+          }
+          if (marRaw >= this.marReleaseThreshold * 0.85) {
+            if (this.mouthOpenSinceMs === null) {
+              this.mouthOpenSinceMs = nowMs;
+            }
+          } else {
+            this.mouthOpenSinceMs = null;
+          }
+        }
       }
-    } else if (
-      this.lastFaceDetectedMs !== null &&
-      nowMs - this.lastFaceDetectedMs >= this.missingFacePauseMs
-    ) {
-      this.faceLostPaused = true;
-      this.upperSamples = [];
-      this.lowerSamples = [];
-      this.bellowsPressure = 0;
-      this.bellowsDirection = "turnaround";
-      this.mouthCouplerActive = false;
-      this.marOpenStreak = 0;
-      this.quiescentSinceMs = null;
-      this.wasLowEar = false;
-      this.eyesClosedSinceMs = null;
-      this.longBlinkFired = false;
+    } else {
+      this.landmarksFrozen = false;
+      this.frozenLandmarkStreak = 0;
+      this.lastLandmarkSig = null;
+      this.lastLandmarkTs = null;
+      this.mouthOpenSinceMs = null;
+
+      if (
+        this.lastFaceDetectedMs !== null &&
+        nowMs - this.lastFaceDetectedMs >= this.missingFacePauseMs
+      ) {
+        this.faceLostPaused = true;
+        this.upperSamples = [];
+        this.lowerSamples = [];
+        this.bellowsPressure = 0;
+        this.bellowsDirection = "turnaround";
+        this.mouthCouplerActive = false;
+        this.marOpenStreak = 0;
+        this.marHistory = [];
+        this.quiescentSinceMs = null;
+        this.wasLowEar = false;
+        this.eyesClosedSinceMs = null;
+        this.lastLowEarMs = null;
+        this.longBlinkFired = false;
+      }
     }
 
     this.tickCalibration(nowMs);
@@ -481,7 +567,7 @@ export class BellowsProcessor {
         : closedDurationOnFrame;
     const nativeEarClear =
       this.lastEar === null || this.lastEar >= this.nativeBlinkEarFloor;
-    if (!this.faceLostPaused) {
+    if (!this.faceLostPaused && !this.landmarksFrozen) {
       for (const b of m.face?.blinking || []) {
         if (
           b?.detected &&
@@ -497,9 +583,32 @@ export class BellowsProcessor {
       }
     }
 
+    // Distinguish steady open-mouth drone vent from oscillating visual speech
+    let steadyMouthVent = false;
+    if (faceDetected && !this.landmarksFrozen && this.mouthOpenSinceMs !== null) {
+      const openDurationMs = nowMs - this.mouthOpenSinceMs;
+      const recentMar = this.marHistory.filter((s) => s.ts >= nowMs - 400);
+      const minHoldMar = this.marReleaseThreshold * 0.85;
+      if (
+        openDurationMs >= 380 &&
+        recentMar.length >= 5 &&
+        recentMar.every((s) => s.mar >= minHoldMar)
+      ) {
+        const mean = recentMar.reduce((acc, s) => acc + s.mar, 0) / recentMar.length;
+        const variance =
+          recentMar.reduce((acc, s) => acc + (s.mar - mean) ** 2, 0) / recentMar.length;
+        if (Math.sqrt(variance) < 0.14) {
+          steadyMouthVent = true;
+        }
+      }
+    }
+
     // 3. Speech-Artifact Valve Lock (talking >= 5 consecutive frames, holds 900ms)
     const nativeTalking = (m.face?.talking || []).some((t) => Boolean(t?.detected));
-    if (nativeTalking) {
+    if (steadyMouthVent) {
+      this.talkingStreak = 0;
+      this.lastTalkingMs = -Infinity;
+    } else if (nativeTalking) {
       this.talkingStreak += 1;
       if (this.talkingStreak >= this.talkingOnsetFrames) {
         this.lastTalkingMs = nowMs;
@@ -507,12 +616,15 @@ export class BellowsProcessor {
     } else {
       this.talkingStreak = Math.max(0, this.talkingStreak - 1);
     }
-    this.talking = nowMs - this.lastTalkingMs <= this.talkingHoldMs;
+    this.talking = !steadyMouthVent && nowMs - this.lastTalkingMs <= this.talkingHoldMs;
 
-    // 4. Mouth-Aperture Drone Coupler (blocked whenever talking or faceLostPaused is active)
-    if (this.talking || this.faceLostPaused) {
+    // 4. Mouth-Aperture Drone Coupler (blocked whenever talking, faceLostPaused, or landmarksFrozen)
+    if (this.talking || this.faceLostPaused || this.landmarksFrozen) {
       this.marOpenStreak = 0;
       this.mouthCouplerActive = false;
+    } else if (steadyMouthVent) {
+      this.marOpenStreak = this.marOnsetFrames;
+      this.mouthCouplerActive = true;
     } else if (!this.mouthCouplerActive) {
       if (this.marEma >= this.marThreshold) {
         this.marOpenStreak += 1;
@@ -533,18 +645,24 @@ export class BellowsProcessor {
     const rawUpperSample = upperIn.length > 0 ? upperIn[upperIn.length - 1]?.value : null;
     const rawLowerSample = lowerIn.length > 0 ? lowerIn[lowerIn.length - 1]?.value : null;
     const rawUpper =
-      typeof rawUpperSample === "number" && Number.isFinite(rawUpperSample)
+      typeof rawUpperSample === "number" &&
+      Number.isFinite(rawUpperSample) &&
+      Math.abs(rawUpperSample) <= 80
         ? Number(rawUpperSample.toFixed(5))
         : null;
     const rawLower =
-      typeof rawLowerSample === "number" && Number.isFinite(rawLowerSample)
+      typeof rawLowerSample === "number" &&
+      Number.isFinite(rawLowerSample) &&
+      Math.abs(rawLowerSample) <= 80
         ? Number(rawLowerSample.toFixed(5))
         : null;
 
     if (!this.faceLostPaused) {
       for (let i = 0; i < upperIn.length; i += 1) {
         const s = upperIn[i];
-        if (typeof s?.value !== "number" || !Number.isFinite(s.value)) continue;
+        if (typeof s?.value !== "number" || !Number.isFinite(s.value) || Math.abs(s.value) > 80) {
+          continue;
+        }
         const ts =
           typeof s.timestamp === "number" && s.timestamp > 0 && upperIn.length === 1
             ? nowMs
@@ -555,7 +673,9 @@ export class BellowsProcessor {
       }
       for (let i = 0; i < lowerIn.length; i += 1) {
         const s = lowerIn[i];
-        if (typeof s?.value !== "number" || !Number.isFinite(s.value)) continue;
+        if (typeof s?.value !== "number" || !Number.isFinite(s.value) || Math.abs(s.value) > 80) {
+          continue;
+        }
         const ts =
           lowerIn.length > 1 ? nowMs - (lowerIn.length - 1 - i) * 33 : nowMs;
         this.lowerSamples.push({ ts, value: s.value });
@@ -730,6 +850,7 @@ export class BellowsProcessor {
       ts: nowMs,
       faceDetected,
       faceLostPaused: this.faceLostPaused,
+      landmarksFrozen: this.landmarksFrozen,
       bellowsPosition: Number(this.bellowsPosition.toFixed(3)),
       bellowsPressure: Number(this.bellowsPressure.toFixed(3)),
       bellowsDirection: this.bellowsDirection,

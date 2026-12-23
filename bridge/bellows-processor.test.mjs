@@ -187,8 +187,8 @@ test("gazeScalar maps cleanly into 5 reed columns with hysteresis", () => {
   const rOut = proc.process({ face: { landmarks: [{ value: rightPts }] } }, 150);
   assert.equal(rOut.reedColumn, 4);
 
-  // Near boundary 0.59, stays in column 4 until clearing hysteresis (0.59 - 0.022 = 0.568)
-  assert.equal(proc._updateReedColumn(0.58), 4);
+  // Near boundary 0.57, stays in column 4 until clearing hysteresis (0.57 - 0.008 = 0.562)
+  assert.equal(proc._updateReedColumn(0.565), 4);
   assert.equal(proc._updateReedColumn(0.55), 3);
 });
 
@@ -370,7 +370,7 @@ test("setCalibration shifts off-center gaze boundaries and scales EAR and MAR th
   const proc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
   proc.setCalibration({ neutralGaze: 0.62, baselineEar: 0.25, baselineMar: 0.1 });
 
-  assert.equal(proc.earBlinkThreshold, 0.18);
+  assert.equal(proc.earBlinkThreshold, 0.2);
   assert.equal(proc.marThreshold, 0.24);
   assert.equal(proc.calibrated, true);
 
@@ -423,7 +423,7 @@ test("3s startCalibration computes medians ignoring brief blink outliers", () =>
   assert.equal(out.calibration.calibrated, true);
   assert.equal(out.calibration.neutralGaze, 0.58);
   assert.equal(out.calibration.baselineEar, 0.28);
-  assert.equal(out.calibration.earBlinkThreshold, 0.202);
+  assert.equal(out.calibration.earBlinkThreshold, 0.224);
   assert.equal(out.calibration.marThreshold, 0.2);
 });
 
@@ -520,4 +520,113 @@ test("tickCalibration cancels cleanly with note when 0 face frames arrive during
   assert.equal(status.active, false);
   assert.equal(status.calibrated, false);
   assert.match(status.note, /No face seen during 3s window/i);
+});
+
+test("frozen edge landmarks relax gaze toward neutral and suppress blink/mouth triggers until fresh frame", () => {
+  const proc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
+  proc.setCalibration({ neutralGaze: 0.519, baselineEar: 0.35, baselineMar: 0 });
+  let out = null;
+  for (let i = 0; i < 15; i += 1) {
+    out = proc.process(
+      {
+        rawScalars: { faceDetected: true, gazeRaw: 0.7614, earRaw: 0.352, marRaw: 0.02 },
+      },
+      i * 33
+    );
+  }
+  assert.equal(out.landmarksFrozen, true);
+  assert.ok(out.gazeScalar < 0.7614);
+  assert.equal(out.blinkPulse, false);
+  assert.equal(out.mouthCouplerActive, false);
+
+  const fresh = proc.process(
+    {
+      rawScalars: { faceDetected: true, gazeRaw: 0.53, earRaw: 0.348, marRaw: 0.02 },
+    },
+    15 * 33
+  );
+  assert.equal(fresh.landmarksFrozen, false);
+});
+
+test("steady open-mouth hold overrides false-positive visual talking while oscillating speech stays locked", () => {
+  const proc = new BellowsProcessor();
+  proc.setCalibration({ neutralGaze: 0.5, baselineEar: 0.35, baselineMar: 0 });
+
+  // Hold mouth steadily open at MAR 0.35 for >= 420ms even while visual talking fires
+  let holdOut = null;
+  for (let i = 0; i < 14; i += 1) {
+    holdOut = proc.process(
+      {
+        rawScalars: {
+          faceDetected: true,
+          gazeRaw: 0.5,
+          earRaw: 0.35,
+          marRaw: 0.35,
+        },
+        face: { talking: [{ detected: true }] },
+        breathing: { upperTrace: [{ value: Math.sin(i * 0.25) }] },
+      },
+      i * 40
+    );
+  }
+  assert.equal(holdOut.mouthCouplerActive, true);
+  assert.equal(holdOut.talking, false);
+
+  // Oscillating speech with talking=true locks pressure at 0 and blocks mouth coupler
+  const speechProc = new BellowsProcessor();
+  speechProc.setCalibration({ neutralGaze: 0.5, baselineEar: 0.35, baselineMar: 0 });
+  const marPattern = [0.04, 0.32, 0.05, 0.29, 0.06, 0.34, 0.04, 0.28, 0.05, 0.31, 0.04, 0.3];
+  let speechOut = null;
+  for (let i = 0; i < marPattern.length; i += 1) {
+    speechOut = speechProc.process(
+      {
+        rawScalars: {
+          faceDetected: true,
+          gazeRaw: 0.5,
+          earRaw: 0.35,
+          marRaw: marPattern[i],
+        },
+        face: { talking: [{ detected: true }] },
+        breathing: { upperTrace: [{ value: i * 0.8 }] },
+      },
+      i * 45
+    );
+  }
+  assert.equal(speechOut.talking, true);
+  assert.equal(speechOut.mouthCouplerActive, false);
+  assert.equal(speechOut.bellowsPressure, 0);
+});
+
+test("high-EAR blink calibration bridges brief 100ms pops and fires blinkHold at >= 850ms", () => {
+  const proc = new BellowsProcessor();
+  proc.setCalibration({ neutralGaze: 0.5, baselineEar: 0.35, baselineMar: 0 });
+  assert.equal(proc.earBlinkThreshold, 0.28);
+
+  let holdFired = false;
+  let pulseFired = false;
+  const timeline = [
+    { ts: 0, ear: 0.255 },
+    { ts: 150, ear: 0.255 },
+    { ts: 300, ear: 0.255 },
+    { ts: 400, ear: 0.29 }, // 100ms flicker above 0.28 threshold (< 180ms bridge)
+    { ts: 460, ear: 0.255 },
+    { ts: 650, ear: 0.255 },
+    { ts: 860, ear: 0.255 },
+  ];
+  for (const step of timeline) {
+    const out = proc.process(
+      {
+        rawScalars: { faceDetected: true, gazeRaw: 0.5, earRaw: step.ear, marRaw: 0.02 },
+        breathing: { lowerTrace: [{ value: step.ts === 300 ? 916.36 : 0.4 }] },
+      },
+      step.ts
+    );
+    if (out.blinkHold) holdFired = true;
+    if (out.blinkPulse) pulseFired = true;
+    if (step.ts === 300) {
+      assert.equal(out.raw.lower, null);
+    }
+  }
+  assert.equal(holdFired, true);
+  assert.equal(pulseFired, false);
 });

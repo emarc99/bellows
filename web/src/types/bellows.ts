@@ -30,6 +30,7 @@ export interface BellowsSignalFrame {
   fps?: number;
   faceDetected: boolean;
   faceLostPaused?: boolean;
+  landmarksFrozen?: boolean;
   bellowsPosition: number; // 0..1
   bellowsPressure: number; // -1..1
   bellowsDirection: BellowsDirection;

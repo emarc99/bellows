@@ -205,6 +205,11 @@ export function SignalReadoutBar({
               Face out of view — reeds paused
             </div>
           )}
+          {frame.landmarksFrozen && (
+            <div className="rounded border border-[#d97706] bg-[#fef3c7] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#92400e]">
+              Head turned past camera edge — look slightly back toward center
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"

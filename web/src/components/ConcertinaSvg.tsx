@@ -13,6 +13,9 @@ interface ConcertinaSvgProps {
   droneActive: boolean;
   richChord: boolean;
   talking: boolean;
+  gazeScalar?: number; // 0..1
+  neutralGaze?: number; // 0..1
+  showGazeNeedle?: boolean;
   onSelectColumn: (col: number) => void;
   onToggleDrone: () => void;
   onDragBellows?: (pressure: number, position: number) => void;
@@ -27,6 +30,9 @@ export function ConcertinaSvg({
   droneActive,
   richChord,
   talking,
+  gazeScalar = 0.5,
+  neutralGaze = 0.5,
+  showGazeNeedle = false,
   onSelectColumn,
   onToggleDrone,
   onDragBellows,
@@ -297,6 +303,73 @@ export function ConcertinaSvg({
           </g>
         </svg>
       </div>
+
+      {/* Live Gaze Alignment Rail (hands-free webcam & replay calibration aid) */}
+      {showGazeNeedle && (
+        <div className="rounded-xl border border-[#ddd2be] bg-[#f6efe2]/75 px-3 py-2 space-y-1.5">
+          <div className="flex items-center justify-between font-mono text-[10px] text-[#5f666d]">
+            <span className="font-bold text-[#2c1810]">LIVE GAZE ALIGNMENT RAIL</span>
+            <span>
+              gaze {gazeScalar.toFixed(3)} · center {neutralGaze.toFixed(3)} (±0.110)
+            </span>
+          </div>
+          <div className="relative h-6 rounded-md bg-white border border-[#d6c9b2] overflow-hidden">
+            {/* Band dividers for offsets [-0.070, -0.026, +0.026, +0.070] across ±0.110 */}
+            {[18.2, 38.2, 61.8, 81.8].map((pct) => (
+              <div
+                key={pct}
+                className="absolute top-0 bottom-0 w-px bg-[#d6c9b2]"
+                style={{ left: `${pct}%` }}
+              />
+            ))}
+            {/* Active column highlight */}
+            {(() => {
+              const edges = [0, 18.2, 38.2, 61.8, 81.8, 100];
+              const left = edges[reedColumn] ?? 38.2;
+              const width = (edges[reedColumn + 1] ?? 61.8) - left;
+              return (
+                <div
+                  className="absolute top-0 bottom-0 transition-all"
+                  style={{
+                    left: `${left}%`,
+                    width: `${width}%`,
+                    backgroundColor: `${chamberColor}1A`,
+                  }}
+                />
+              );
+            })()}
+            {/* Center neutral tick */}
+            <div className="absolute left-1/2 top-0 bottom-0 w-0.5 bg-[#c88a2e]/55" />
+            {/* Column labels */}
+            <div className="relative z-10 flex h-full items-center font-mono text-[9px] font-semibold text-[#5f666d]">
+              {REED_COLUMNS.map((col, idx) => {
+                const edges = [0, 18.2, 38.2, 61.8, 81.8, 100];
+                const width = edges[idx + 1] - edges[idx];
+                return (
+                  <span
+                    key={col.roman}
+                    style={{ width: `${width}%` }}
+                    className={`text-center ${idx === reedColumn ? "text-[#2c1810] font-bold" : ""}`}
+                  >
+                    {col.roman}
+                  </span>
+                );
+              })}
+            </div>
+            {/* Live gaze needle dot */}
+            <div
+              className="absolute top-1/2 z-20 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-sm transition-all duration-75"
+              style={{
+                left: `${Math.min(
+                  98,
+                  Math.max(2, ((gazeScalar - (neutralGaze - 0.11)) / 0.22) * 100)
+                )}%`,
+                backgroundColor: chamberColor,
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* 5 Bisonoric Brass Reed Caps + Fifth Drone Coupler Valve */}
       <div className="grid grid-cols-2 sm:grid-cols-6 gap-2">

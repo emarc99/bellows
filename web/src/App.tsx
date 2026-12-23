@@ -702,6 +702,11 @@ export default function App() {
               droneActive={frame.mouthCouplerActive}
               richChord={richChord}
               talking={frame.talking}
+              gazeScalar={frame.gazeScalar}
+              neutralGaze={
+                frame.calibration?.neutralGaze ?? bridgeStatus?.calibration?.neutralGaze ?? 0.5
+              }
+              showGazeNeedle={sourceMode === "webcam" || sourceMode === "replay"}
               onSelectColumn={handleSelectColumn}
               onToggleDrone={handleToggleDrone}
               onDragBellows={
