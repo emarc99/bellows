@@ -365,3 +365,146 @@ test("setInvertPolarity mutates live polarity cleanly and reset restores neutral
   assert.equal(proc.bellowsDirection, "turnaround");
   assert.equal(proc.reedColumn, 2);
 });
+
+test("setCalibration shifts off-center gaze boundaries and scales EAR and MAR thresholds", () => {
+  const proc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
+  proc.setCalibration({ neutralGaze: 0.62, baselineEar: 0.25, baselineMar: 0.1 });
+
+  assert.equal(proc.earBlinkThreshold, 0.18);
+  assert.equal(proc.marThreshold, 0.24);
+  assert.equal(proc.calibrated, true);
+
+  // Off-center resting gaze at 0.62 lands cleanly in Center Column 2 (III · Mast)
+  const out = proc.process(
+    { rawScalars: { faceDetected: true, gazeRaw: 0.62, earRaw: 0.25, marRaw: 0.1 } },
+    100
+  );
+  assert.equal(out.reedColumn, 2);
+
+  // MAR of 0.22 stays closed under scaled 0.24 threshold
+  let mouthClosed = null;
+  for (let i = 0; i < 6; i += 1) {
+    mouthClosed = proc.process(
+      { rawScalars: { faceDetected: true, gazeRaw: 0.62, earRaw: 0.25, marRaw: 0.22 } },
+      150 + i * 50
+    );
+  }
+  assert.equal(mouthClosed.mouthCouplerActive, false);
+
+  proc.resetCalibration();
+  assert.equal(proc.neutralGaze, 0.5);
+  assert.equal(proc.earBlinkThreshold, 0.21);
+  assert.equal(proc.marThreshold, 0.22);
+  assert.equal(proc.calibrated, false);
+});
+
+test("3s startCalibration computes medians ignoring brief blink outliers", () => {
+  const proc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
+  proc.startCalibration(0, 3000);
+
+  let out = null;
+  for (let i = 0; i <= 30; i += 1) {
+    const ts = i * 100;
+    const isBriefBlink = i === 10 || i === 11;
+    out = proc.process(
+      {
+        rawScalars: {
+          faceDetected: true,
+          gazeRaw: 0.58,
+          earRaw: isBriefBlink ? 0.12 : 0.28,
+          marRaw: 0.06,
+        },
+      },
+      ts
+    );
+  }
+
+  assert.equal(out.calibration.active, false);
+  assert.equal(out.calibration.calibrated, true);
+  assert.equal(out.calibration.neutralGaze, 0.58);
+  assert.equal(out.calibration.baselineEar, 0.28);
+  assert.equal(out.calibration.earBlinkThreshold, 0.202);
+  assert.equal(out.calibration.marThreshold, 0.2);
+});
+
+test("ghost-face pause guard silences pressure after >= 900ms missing face and resumes cleanly", () => {
+  const proc = new BellowsProcessor();
+  const facePts = makeSyntheticLandmarks({ ear: 0.3, mar: 0.05 });
+
+  // Warm active breath WITH valid face
+  for (let i = 0; i <= 40; i += 1) {
+    const ts = i * 50;
+    const wave = Math.sin((2 * Math.PI * (ts / 1000)) / 4);
+    proc.process(
+      {
+        face: { landmarks: [{ value: facePts }] },
+        breathing: { upperTrace: [{ value: wave }] },
+      },
+      ts
+    );
+  }
+
+  // Face disappears for 1000ms while stale respiratory samples keep arriving
+  let absentOut = null;
+  for (let ts = 2100; ts <= 3100; ts += 100) {
+    absentOut = proc.process(
+      { breathing: { upperTrace: [{ value: ts * 0.01 }] } },
+      ts
+    );
+  }
+  assert.equal(absentOut.faceLostPaused, true);
+  assert.equal(absentOut.bellowsPressure, 0);
+  assert.equal(absentOut.bellowsDirection, "turnaround");
+  assert.equal(absentOut.mouthCouplerActive, false);
+
+  // Face returns -> guard clears cleanly
+  const resumed = proc.process(
+    {
+      face: { landmarks: [{ value: facePts }] },
+      breathing: { upperTrace: [{ value: 0.2 }] },
+    },
+    3200
+  );
+  assert.equal(resumed.faceLostPaused, false);
+});
+
+test("rawScalars offline reprocessing matches landmark column, mouth vent, and blink logic", () => {
+  const lmProc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
+  const rawProc = new BellowsProcessor({ gazeAlpha: 1, mirrorX: false });
+  const openPts = makeSyntheticLandmarks({ ear: 0.31, irisOffset: 0.4, yawShift: 0.2, mar: 0.28 });
+  const closedPts = makeSyntheticLandmarks({ ear: 0.16, irisOffset: 0.4, yawShift: 0.2, mar: 0.28 });
+
+  let lmOut = null;
+  let rawOut = null;
+  for (let i = 0; i < 6; i += 1) {
+    const ts = i * 60;
+    lmOut = lmProc.process({ face: { landmarks: [{ value: openPts }] } }, ts);
+    rawOut = rawProc.process(
+      {
+        rawScalars: {
+          faceDetected: true,
+          gazeRaw: lmOut.raw.gazeRaw,
+          earRaw: lmOut.raw.earRaw,
+          marRaw: lmOut.raw.marRaw,
+        },
+      },
+      ts
+    );
+    assert.equal(rawOut.reedColumn, lmOut.reedColumn);
+    assert.equal(rawOut.mouthCouplerActive, lmOut.mouthCouplerActive);
+  }
+
+  // Trigger quick blink through both paths
+  lmOut = lmProc.process({ face: { landmarks: [{ value: closedPts }] } }, 400);
+  rawOut = rawProc.process(
+    { rawScalars: { faceDetected: true, gazeRaw: lmOut.raw.gazeRaw, earRaw: lmOut.raw.earRaw, marRaw: lmOut.raw.marRaw } },
+    400
+  );
+  lmOut = lmProc.process({ face: { landmarks: [{ value: openPts }] } }, 550);
+  rawOut = rawProc.process(
+    { rawScalars: { faceDetected: true, gazeRaw: lmOut.raw.gazeRaw, earRaw: lmOut.raw.earRaw, marRaw: lmOut.raw.marRaw } },
+    550
+  );
+  assert.equal(rawOut.blinkPulse, true);
+  assert.equal(lmOut.blinkPulse, true);
+});
