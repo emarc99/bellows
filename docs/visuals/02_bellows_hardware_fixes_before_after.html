@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>BELLOWS Hardware Signal Fixes Before and After</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 960px;
+    height: 640px;
+    background: #FFFFFF;
+    color: #111111;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+  }
+  .canvas {
+    width: 960px;
+    height: 640px;
+    padding: 46px 52px 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  h1 {
+    font-size: 24px;
+    font-weight: 650;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+    color: #111111;
+    max-width: 820px;
+  }
+  svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .footer-note {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 16px;
+    border-top: 1px solid #D8DCE0;
+    font-size: 13px;
+    color: #575B5F;
+  }
+  .legend {
+    display: inline-flex;
+    gap: 24px;
+    align-items: center;
+  }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .swatch {
+    width: 12px;
+    height: 12px;
+    display: inline-block;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <h1>Offline reprocessing of a 327.5 s real webcam sitting fixed five hardware signal bugs</h1>
+
+  <svg viewBox="0 0 856 440" width="856" height="440" role="img" aria-label="Before and after horizontal comparison bars across five real webcam signal bugs found in live-sitting-v1.jsonl">
+    <!-- Column headers -->
+    <text x="0" y="34" font-size="13.5" font-weight="650" fill="#111111">Signal bug (live-sitting-v1.jsonl)</text>
+    <text x="310" y="34" font-size="13.5" font-weight="650" fill="#111111">Before fix</text>
+    <text x="530" y="34" font-size="13.5" font-weight="650" fill="#111111">After fix (calibrated)</text>
+    <text x="742" y="34" font-size="13.5" font-weight="650" fill="#111111">Impact</text>
+    <text x="310" y="45" font-size="10.5" fill="#575B5F">Each row scaled to its own unit</text>
+    <line x1="0" y1="54" x2="856" y2="54" stroke="#D8DCE0" stroke-width="1" />
+
+    <!-- Row 1: Gaze column transitions (max=300 -> 170px) -->
+    <line x1="0" y1="128" x2="856" y2="128" stroke="#EEF0F2" stroke-width="1" />
+    <text x="0" y="83" font-size="13" font-weight="600" fill="#111111">Gaze column transitions</text>
+    <text x="0" y="101" font-size="11.5" fill="#575B5F">Narrow bands trapped gaze in center</text>
+
+    <rect x="310" y="79" width="55" height="22" fill="#B8C0C8" />
+    <text x="373" y="95" font-size="13" font-weight="600" fill="#575B5F">97</text>
+
+    <rect x="530" y="79" width="158" height="22" fill="#147A6C" />
+    <text x="696" y="95" font-size="13" font-weight="700" fill="#147A6C">279</text>
+
+    <text x="742" y="95" font-size="12.5" font-weight="600" fill="#147A6C">2.9x range</text>
+
+    <!-- Row 2: Mouth-vent drone frames unlocked (max=80 -> 170px) -->
+    <line x1="0" y1="206" x2="856" y2="206" stroke="#EEF0F2" stroke-width="1" />
+    <text x="0" y="161" font-size="13" font-weight="600" fill="#111111">Mouth-vent drone frames</text>
+    <text x="0" y="179" font-size="11.5" fill="#575B5F">271/281 MAR ≥ 0.22 blocked by talking</text>
+
+    <rect x="310" y="157" width="3" height="22" fill="#C4422D" />
+    <text x="321" y="173" font-size="13" font-weight="600" fill="#C4422D">0 frames</text>
+
+    <rect x="530" y="157" width="146" height="22" fill="#147A6C" />
+    <text x="684" y="173" font-size="13" font-weight="700" fill="#147A6C">69</text>
+
+    <text x="742" y="173" font-size="12.5" font-weight="600" fill="#147A6C">Unlocked</text>
+
+    <!-- Row 3: Frozen edge landmarks relaxed (max=400 -> 170px) -->
+    <line x1="0" y1="284" x2="856" y2="284" stroke="#EEF0F2" stroke-width="1" />
+    <text x="0" y="239" font-size="13" font-weight="600" fill="#111111">Frozen camera-edge landmarks</text>
+    <text x="0" y="257" font-size="11.5" fill="#575B5F">SDK froze coords while face stayed true</text>
+
+    <rect x="310" y="235" width="122" height="22" fill="#C4422D" />
+    <text x="440" y="251" font-size="13" font-weight="600" fill="#C4422D">358 stuck</text>
+
+    <rect x="530" y="235" width="3" height="22" fill="#147A6C" />
+    <text x="541" y="251" font-size="13" font-weight="700" fill="#147A6C">0 stuck (relaxed)</text>
+
+    <text x="742" y="251" font-size="12.5" font-weight="600" fill="#147A6C">Detected</text>
+
+    <!-- Row 4: lowerTrace reset spikes (max=60 -> 170px) -->
+    <line x1="0" y1="362" x2="856" y2="362" stroke="#EEF0F2" stroke-width="1" />
+    <text x="0" y="317" font-size="13" font-weight="600" fill="#111111">lowerTrace reset spikes (|v| &gt; 80)</text>
+    <text x="0" y="335" font-size="11.5" fill="#575B5F">Raw tracker resets peaked at 916.36</text>
+
+    <rect x="310" y="313" width="112" height="22" fill="#C4422D" />
+    <text x="430" y="329" font-size="13" font-weight="600" fill="#C4422D">49 raw</text>
+
+    <rect x="530" y="313" width="3" height="22" fill="#147A6C" />
+    <text x="541" y="329" font-size="13" font-weight="700" fill="#147A6C">0 passed</text>
+
+    <text x="742" y="329" font-size="12.5" font-weight="600" fill="#147A6C">Filtered</text>
+
+    <!-- Row 5: Long-blink drone latch (discrete count) -->
+    <line x1="0" y1="422" x2="856" y2="422" stroke="#D8DCE0" stroke-width="1" />
+    <text x="0" y="388" font-size="13" font-weight="600" fill="#111111">Calibrated 1.1 s blinkHold latches</text>
+    <text x="0" y="406" font-size="11.5" fill="#575B5F">0.23 EAR cap missed baseline EAR 0.345</text>
+
+    <rect x="310" y="382" width="3" height="22" fill="#C4422D" />
+    <text x="321" y="398" font-size="13" font-weight="600" fill="#C4422D">0 latches</text>
+
+    <rect x="530" y="382" width="106" height="22" fill="#147A6C" />
+    <text x="644" y="398" font-size="13" font-weight="700" fill="#147A6C">1 latch</text>
+
+    <text x="742" y="398" font-size="12.5" font-weight="600" fill="#147A6C">216.09 s</text>
+  </svg>
+
+  <div class="footer-note">
+    <div class="legend">
+      <span class="legend-item"><span class="swatch" style="background:#C4422D"></span>Real hardware failure before fix</span>
+      <span class="legend-item"><span class="swatch" style="background:#B8C0C8"></span>Baseline count</span>
+      <span class="legend-item"><span class="swatch" style="background:#147A6C"></span>After offline reprocessing</span>
+    </div>
+    <span>9,751 frames · 29.77 Hz · neutralGaze 0.502</span>
+  </div>
+</div>
+</body>
+</html>

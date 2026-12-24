@@ -1,5 +1,5 @@
 ---
-**Proposed DEV Title:** BELLOWS: Breathing Life Into a Bisonoric Anglo Concertina with Presage SmartSpectra
+**Proposed DEV Title:** BELLOWS: An Anglo concertina you pump with your breathing (inhale draws one note, exhale presses another)
 **Proposed Tags:** `devchallenge`, `presagechallenge`, `webaudio`, `accessibility`
 ---
 
@@ -7,86 +7,116 @@
 
 ## What I Built
 
-**BELLOWS** is a consent-first, physically modeled **Anglo-style free-reed breath concertina** and hands-free folk phrase instrument built around the Presage SmartSpectra SDK (`@smartspectra/node-sdk@3.5.0`), Web Audio synthesis, and a maritime luthier bench interface.
+**BELLOWS** turns a laptop webcam into a physically modeled **Anglo-style free-reed breath concertina** using `@smartspectra/node-sdk@3.5.0` and zero-dependency Web Audio synthesis.
 
-Unlike single-note breath sliders that simply modulate brightness, a real Anglo concertina is **bisonoric**—each brass button produces **two different pitches** depending on whether air is **drawn** (inhale) or **pressed** (exhale), with an optional **Open Dyad** harmony reed voice blended gently by diaphragmatic depth:
+Unlike single-note breath sliders that only sweep filter cutoff, a real Anglo concertina is **bisonoric**: each brass button plays **two different pitches** depending on whether air is **drawn** (inhale) or **pressed** (exhale). Lower diaphragmatic breathing blends in an optional **Open Dyad** harmony reed and warms the mahogany body formant:
 
-| Reed Column | Landmark / Key | Inhale (`DRAW`) | Exhale (`PRESS`) |
+| Reed Column | Gaze / Key | Inhale (`DRAW`) | Exhale (`PRESS`) |
 | --- | --- | --- | --- |
-| **I · Harbour** | Left Glance / `1` | `D4` + `F#4` (`293.66 Hz`) | `A3` + `E4` (`220.00 Hz`) |
-| **II · Keel** | Left-Center / `2` | `E4` + `G4` (`329.63 Hz`) | `B3` + `D4` (`246.94 Hz`) |
-| **III · Mast** | Center Gaze / `3` | `G4` + `B4` (`392.00 Hz`) | `D4` + `F#4` (`293.66 Hz`) |
-| **IV · Lantern** | Right-Center / `4` | `A4` + `C5` (`440.00 Hz`) | `F#4` + `A4` (`369.99 Hz`) |
-| **V · Skylark** | Right Glance / `5` | `B4` + `D5` (`493.88 Hz`) | `G4` + `B4` (`392.00 Hz`) |
-| **Drone Valve** | Mouth Vent (`MAR ≥ 0.22`) · `1.1s` Long-Blink · `Space` | `D3 + A3` Fifth Drone | `D3 + A3` Fifth Drone |
+| **I · Harbour** | Left glance / `1` | `D4` + `F#4` (`293.66 Hz`) | `A3` + `E4` (`220.00 Hz`) |
+| **II · Keel** | Left-center / `2` | `E4` + `G4` (`329.63 Hz`) | `B3` + `D4` (`246.94 Hz`) |
+| **III · Mast** | Center / `3` | `G4` + `B4` (`392.00 Hz`) | `D4` + `F#4` (`293.66 Hz`) |
+| **IV · Lantern** | Right-center / `4` | `A4` + `C5` (`440.00 Hz`) | `F#4` + `A4` (`369.99 Hz`) |
+| **V · Skylark** | Right glance / `5` | `B4` + `D5` (`493.88 Hz`) | `G4` + `B4` (`392.00 Hz`) |
+| **Drone Valve** | Steady mouth vent / `1.1s` long-blink / `Space` | `D3 + A3` fifth drone | `D3 + A3` fifth drone |
 
-```mermaid
-flowchart LR
-  Cam["Webcam / Practice (Drag & Keys) / Calibration Replay"] --> Gate["Consent Gate (Camera OFF on Launch · cardio OFF)"]
-  Gate --> SDK["SmartSpectra Bridge (CameraSelection.default · 960x540)"]
-  SDK --> Phys["BellowsProcessor: 4s OLS Detrend + Viscous RC + Hysteresis + Talk Lock"]
-  Phys --> Audio["Open-Dyad Musette Web Audio Synth + 16-bit WAV Renderer"]
-  Phys --> UI["10-Pleat Draggable Concertina + Time-Aligned Scroll + 1600x920 PNG Export"]
-```
+![SmartSpectra 30 Hz breath and face streams drive a bisonoric Anglo concertina locally](https://raw.githubusercontent.com/emarc99/bellows/main/docs/visuals/01_bellows_signal_pipeline.png)
+*Sources: `bridge/bellows-processor.mjs`, `bridge/server.mjs`, `web/src/audio/concertina-synth.ts`.*
 
 ## Demo
 
-- **Demo Video:** `[TODO_BEFORE_PUBLISH: Record 2-minute YouTube demo showing live camera concertina play via "node bridge/server.mjs --port 4299 --record recordings/live-sitting.jsonl" + Practice/Replay modes]`
+- **Hosted Browser Preview (Practice Bench + Replay of Real 90s Windows Sitting):** [LIVE_HOSTED_PREVIEW_URL] — runs zero-camera Practice Bench and replays 349 keyframes compiled from a real 90-second Windows SmartSpectra sitting (`t = 210..300 s`, `89.8 s` duration). Live webcam sensing runs locally via `npm start` because `@smartspectra/node-sdk` is a native desktop binary.
+- **Live Webcam Audio Demo Video (~2:00):** `[TODO_BEFORE_PUBLISH: Record 2-minute YouTube take playing Harbor Lantern Air live with audio, mouth-vent drone, speech lock, and Esc camera stop]`
 
-![BELLOWS Consent and Calibration Gate](C:/Users/LENOVO/.gemini/antigravity/brain/2db5a2c5-d2c8-4400-8719-cf1662e69be6/01-bellows-consent-gate.png)
+![BELLOWS consent gate in Deep Atlantic Luthier Chamber theme](https://raw.githubusercontent.com/emarc99/bellows/main/docs/screenshots/01-bellows-consent-gate.png)
 
-Streaming the **230-keyframe `BellowsProcessor` calibration bench sitting** (`Harbor Lantern Air`) across all 5 gaze reed columns shows dynamic `Diaphragm Deep (%)` resonance shifts, mouth-vent `Drone Valve ON`, live opt-in pulse gating (`73.5 BPM`), time-aligned perforations trailing left of the brass strike bar (`x ≤ 220`), and real-time `Phrase Match %` tracking:
+In **Replay real sitting** (`Harbor Lantern Air`), 349 keyframes from `live-sitting-v1.jsonl` drive the ten leather pleats, live gaze alignment needle, chest vs. diaphragm resonance balance, mouth-vent drone, talking locks, and the time-aligned perforated breath roll:
 
-![BELLOWS Calibration Sitting Replay and Time-Aligned Music Roll](C:/Users/LENOVO/.gemini/antigravity/brain/2db5a2c5-d2c8-4400-8719-cf1662e69be6/02-bellows-webcam-replay-concertina.png)
+![BELLOWS replaying a real 90-second Windows SmartSpectra sitting](https://raw.githubusercontent.com/emarc99/bellows/main/docs/screenshots/02-bellows-webcam-replay-concertina.png)
 
-In **Practice Bench** (`Lighthouse Keeper's Waltz`), players can pull/push the 10 leather pleats directly with pointer-drag, keyboard keys (`1–5`, `W`/`S`, `Space`), or `6 BrPM` auto-bellows—and export a music-only 16-bit PCM `.wav` or a **`1600×920` Archival Perforated Concertina Scroll PNG** highlighting matched target notes in brass rings:
+In **Practice bench** (`Lighthouse Waltz`), anyone can drag the pleats horizontally, play with keys `1–5`, `W`/`S`, and `Space`, or use 6 breaths/min auto-bellows, then export a music-only 16-bit PCM `.wav` or a `1600×920` archival scroll `.png`:
 
-![BELLOWS Practice Bench and Archival Music Scroll Export](C:/Users/LENOVO/.gemini/antigravity/brain/2db5a2c5-d2c8-4400-8719-cf1662e69be6/03-bellows-practice-and-music-roll.png)
+![BELLOWS practice bench with active breath wave and perforated roll](https://raw.githubusercontent.com/emarc99/bellows/main/docs/screenshots/03-bellows-practice-and-music-roll.png)
 
 ## Code
 
-- **Repository:** `[TODO_BEFORE_PUBLISH: Add public GitHub repository URL once pushed]` (MIT licensed)
+- **Repository:** [github.com/emarc99/bellows](https://github.com/emarc99/bellows) (MIT)
+
+### Quickstart & Offline Reproducibility
 
 ```bash
 cp .env.example .env      # Optional SMARTSPECTRA_API_KEY (not needed for Practice/Replay)
-npm install && npm --prefix web install
-npm run check             # 18 unit tests + sample verification + TypeScript/Vite build
-node bridge/server.mjs --port 4299 --no-camera   # Zero-camera Practice/Replay bench
-# Record & compile a live 60s Windows webcam sitting:
-node bridge/server.mjs --port 4299 --record recordings/live-sitting.jsonl
-node scripts/compile-sitting.mjs recordings/live-sitting.jsonl
+npm install
+npm --prefix web install
+npm run check             # 28/28 unit tests + sample verification + Vite/TS build
+
+# Zero-camera local bench:
+node bridge/server.mjs --port 4299 --no-camera
+
+# Reproduce real hardware sitting stats offline from committed scalar numbers (zero video/images):
+node scripts/analyze-sitting.mjs data/live-sitting-v1-window-210-300.jsonl
+node scripts/compile-sitting.mjs data/live-sitting-v1-window-210-300.jsonl --reprocess
 ```
 
-| File | Purpose |
+| File | Responsibility |
 | --- | --- |
-| [`bridge/bellows-processor.mjs`](bridge/bellows-processor.mjs) | Pure JS respiratory detrending, air-chamber RC physics, 5-column gaze hysteresis, mouth aperture & long-blink gating, speech lock |
-| [`bridge/bellows-processor.test.mjs`](bridge/bellows-processor.test.mjs) | 17 automated physics tests verifying drift removal, polarity flip, `42 ms` blink race guard, and `< 40%` pulse suppression |
-| [`scripts/compile-sitting.mjs`](scripts/compile-sitting.mjs) | Edge-preserving 30 Hz → 4 Hz keyframe compiler for live `--record` captures (+ [`compile-sitting.test.mjs`](scripts/compile-sitting.test.mjs)) |
-| [`bridge/server.mjs`](bridge/server.mjs) | Local WebSocket + HTTP bridge with Windows camera safe-defaults and opt-in cardio toggle |
-| [`web/src/audio/concertina-synth.ts`](web/src/audio/concertina-synth.ts) | Real-time Open-Dyad musette paired-reed Web Audio synth (`4 ms` valve switching) + `OfflineAudioContext` `.wav` exporter |
-| [`web/src/components/PerforatedRoll.tsx`](web/src/components/PerforatedRoll.tsx) | Time-aligned vellum scroll (`x ≤ 220` left-trailing history, approaching targets, and `Phrase Match %` rings) |
-| [`web/src/utils/exportRoll.ts`](web/src/utils/exportRoll.ts) | `1600×920` Canvas generator for archival Perforated Music Roll PNG keepsakes |
+| [`bridge/bellows-processor.mjs`](https://github.com/emarc99/bellows/blob/main/bridge/bellows-processor.mjs) | 4.0 s OLS detrending, `|v| > 80` spike filter, 220 ms RC air chamber, calibrated gaze/EAR/MAR, frozen-landmark guard, steady mouth-vent vs. talking separation |
+| [`bridge/server.mjs`](https://github.com/emarc99/bellows/blob/main/bridge/server.mjs) | Local WebSocket + HTTP bridge (`127.0.0.1:4299`), Windows `CameraSelection.default`, `enableTelemetry: false`, `--no-camera`, `--record` raw scalar logging |
+| [`bridge/bellows-processor.test.mjs`](https://github.com/emarc99/bellows/blob/main/bridge/bellows-processor.test.mjs) | 25 processor physics & calibration tests |
+| [`scripts/compile-sitting.mjs`](https://github.com/emarc99/bellows/blob/main/scripts/compile-sitting.mjs) | Offline reprocessing + edge-preserving 30 Hz → 4 Hz keyframe compiler |
+| [`scripts/analyze-sitting.mjs`](https://github.com/emarc99/bellows/blob/main/scripts/analyze-sitting.mjs) | Diagnostic summary for face-loss gaps, validation codes, column usage, EAR/MAR ranges, and talking collisions |
+| [`data/live-sitting-v1-window-210-300.jsonl`](https://github.com/emarc99/bellows/blob/main/data/live-sitting-v1-window-210-300.jsonl) | 2,685 committed scalar rows from the real 90 s webcam sitting (zero video, zero images, zero full landmark arrays) |
+| [`web/src/audio/concertina-synth.ts`](https://github.com/emarc99/bellows/blob/main/web/src/audio/concertina-synth.ts) | Paired steel-reed Web Audio synth (`+4.5` cents), Open Dyad toggle, `D3+A3` drone, `OfflineAudioContext` `.wav` export |
+| [`web/src/components/PerforatedRoll.tsx`](https://github.com/emarc99/bellows/blob/main/web/src/components/PerforatedRoll.tsx) | Time-aligned perforated scroll (`x ≤ 220` history, approaching target bars, brass match rings) |
+| [`web/src/utils/exportRoll.ts`](https://github.com/emarc99/bellows/blob/main/web/src/utils/exportRoll.ts) | `1600×920` archival blueprint & brass scroll PNG generator |
 
 ## How It Responds to Human Signals
 
-1. **Dual Respiratory Channels (`breathing.upperTrace` & `breathing.lowerTrace`) Without 20s Warmup Stalls:**
-   Because `breathing.rate` takes ~20 seconds to stabilize on startup, **BELLOWS** runs a rolling **4.0s Ordinary Least Squares (OLS) linear detrender** directly on the 30 Hz displacement trace (`upperTrace`)—removing Windows MediaFoundation auto-exposure ramp drift—and computes normalized velocity pressure smoothed through an RC viscous chamber (`τ ≈ 220 ms`). Hysteresis gates (`±0.11` engage, `±0.07` hold) turn gentle inhales into **DRAW** reeds and exhales into **PRESS** reeds, with silence at the turnaround and quiet hold (`breathing.apnea`) keeping a warm fade. When `lowerTrace` is available, `diaphragmShare` boosts the `390 Hz` mahogany body formant and Open-Dyad harmony warmth.
-2. **Scale-Invariant 478-Point Face Landmarks (`face.landmarks`) & Ergonomic Drone Gating:**
-   `@smartspectra/node-sdk` emits raw frame pixels on Windows (`960×540`) rather than normalized `[0..1]` coords. Dividing iris center & nose-yaw displacement by eye-corner and cheek spans maps `gazeScalar` cleanly across **5 brass reed columns (`I–V`)** with `0.022` hysteresis; dividing inner-lip vertical opening (`13↔14`) by mouth corner width (`78↔308`) drives a hands-free **Mouth-Vent Drone Coupler (`MAR ≥ 0.22`)**, while intentional **`1.1 s` long-blink holds (`blinkHold`)** latch the `D3+A3` Fifth Drone. Involuntary `15–20/min` quick blinks (`blinkPulse`) are intentionally **not** wired to toggle audio so reading the music roll never causes accidental drone flicker.
-3. **`face.talking` Speech-Artifact Lock & Windows Capture Safe-Defaults:**
-   Speech throws off chest-displacement respiratory curves, so **BELLOWS** requires `5` consecutive `talking: true` frames (`900 ms` hold) and immediately locks `bellowsPressure = 0` (`VALVE LOCKED (SPEAKING)`), preventing conversational speech from blasting unintended reed notes. On Windows x64 (`USB\VID_13D3`), the bridge always uses `CameraSelection.default` at `960×540 @ 30fps` (avoiding `CameraSelection.front`'s `kInputUnavailable` failure) and skips `sdk.checkDeviceReadiness()`'s 30-second teardown stall.
+1. **Dual respiratory traces without 20 s warmup lag:** Instead of waiting on `breathing.rate`, **BELLOWS** runs a rolling **4.0 s OLS linear detrender** on `breathing.upperTrace` (cancelling webcam auto-exposure ramp drift), filters tracker reset spikes (`|v| > 80`), and drives a viscous RC air chamber (`τ ≈ 220 ms`). Hysteresis (`±0.11` engage) separates **DRAW** from **PRESS** with quiet silence at turnaround. `lowerTrace` amplitude controls `diaphragmShare`, warming the `390 Hz` mahogany body formant.
+2. **Scale-invariant 478-point landmark scalars:** `@smartspectra/node-sdk` emits raw frame pixels on Windows (`960×540`). Dividing iris/nose-yaw displacement by eye-corner and cheek spans yields a centered `gazeScalar` mapped across **5 reed columns** (`offsets [-0.070, -0.026, +0.026, +0.070]`, `COLUMN_HYSTERESIS = 0.008`). Inner-lip aperture (`13↔14 / 78↔308`) drives the **Mouth-Vent Drone**, and calibrated **long-blink holds (`≥ 0.85 s`, threshold `clamp(0.80 × EAR, 0.16, 0.295)`)** latch the `D3+A3` drone while ignoring involuntary quick blinks.
+3. **3-second neutral calibration & ghost-face guard:** Clicking **Calibrate neutral (3s)** records resting `neutralGaze`, `baselineEar`, and `baselineMar` medians (ignoring blink outliers). When no face is seen for `900 ms`, stale chest samples stop coasting and reeds mute cleanly.
+
+## What Broke on My Real Windows Webcam (7 Unplanted Bugs)
+
+Capturing a **327.55 s real Windows webcam sitting** (`live-sitting-v1.jsonl`, `9,751` frames @ `29.77 Hz`; validation codes: `kOk=7,782`, `kTooDark=1,799`, `kExcessiveMotion=167`, `kFaceNotForward=3`) broke **7 real things** that passed synthetic unit tests:
+
+### Two SDK bring-up failures
+
+1. **`POST /v2/device_keys/rotate` SSL/TLS timeout:** On startup, SmartSpectra timed out rotating device keys, leaving remote EMD models (`expressions-inference`, `phasic-bp-inference`) failing with expired credentials while local respiratory/face models kept running.
+2. **`MetricType.APNEA` crashed `instance.start()` (`kConfigurationFailed`, code 3):** Requesting `apnea` threw `"requested metrics are unavailable (the SDK does not produce them): apnea"`. Removing unsupported metrics and guarding `instance.start()` stopped the crash immediately.
+
+### Five real-camera signal bugs (fixed and verified offline on the same recording)
+
+| Bug found in `live-sitting-v1.jsonl` | Before fix | After fix (`neutralGaze 0.502`, `EAR 0.345`) |
+| --- | ---: | ---: |
+| Narrow gaze bands trapped players near center | `97` column transitions | **`279` transitions (`2.9×`)** |
+| Visual `talking: true` blocked `271/281` `MAR ≥ 0.22` open-mouth frames | `0` mouth-vent frames | **`69` unlocked** (`open ≥ 380 ms, std < 0.14`) |
+| SDK froze landmark coords near camera edge while `faceDetected` stayed `true` | `358` stuck frames | **`0` stuck** (detected & relaxed to neutral) |
+| `lowerTrace` tracker resets spiked up to `916.36` | `49` raw spikes (`|v| > 80`) | **`0` passed** |
+| Hardcoded `0.23` EAR cap missed baseline `EAR = 0.345` | `0` `blinkHold` latches | **`1` latch** (at `216.09 s`) |
+
+![Offline reprocessing of a 327.5 s real webcam sitting fixed five hardware signal bugs](https://raw.githubusercontent.com/emarc99/bellows/main/docs/visuals/02_bellows_hardware_fixes_before_after.png)
+*Sources: `recordings/live-sitting-v1.jsonl` (local, gitignored; 90 s scalar window committed at `data/live-sitting-v1-window-210-300.jsonl`), `bridge/bellows-processor.mjs`.*
 
 ## Prize Categories
 
-Entering **Best Game or Interactive Experience** AND **Best Accessibility or Wellbeing Use** (in addition to Overall consideration):
+Entering **Best Game or Interactive Experience** and **Best Accessibility or Wellbeing Use** (alongside Overall consideration):
 
-- **Best Game or Interactive Experience:** Plays like a tactile physical folk instrument—guiding players through *Harbor Lantern Air* and *Lighthouse Keeper's Waltz* on a time-aligned vellum music-box ribbon with real **Phrase Match %** feedback, **Open Dyad (Folk)** vs **Solo Steel Reed** stops, pointer-draggable bellows pleats, felt button clicks, and downloadable `.wav` / `.png` keepsakes.
-- **Best Accessibility or Wellbeing Use:** Supports **both** zero-hand musical play (**Hands-Free Gaze + Mouth Vent + `1.1s` Long-Blink Latch + Breath**) and hybrid play (**Keyboard `1–5` + Camera Breath**, ref-synchronized safely inside the live WebSocket stream), includes an `Invert Polarity` switch, opens gently on **Resonance Tide (`4s Draw · 6s Press`, 6 breaths/min)** without harsh failure penalties, and provides a full zero-camera **Practice Bench** + **Replay Sitting**.
+- **Best Game or Interactive Experience:** A playable bisonoric folk instrument with guided phrase scrolls (*Resonance Tide*, *Harbor Lantern Air*, *Lighthouse Waltz*, *Open Luthier Bench*), horizontal pleat drag, Open Dyad vs. Solo Reed voicing, live **Phrase Match %**, and downloadable `.wav` / `.png` keepsakes.
+- **Best Accessibility or Wellbeing Use:** Supports both zero-hand play (gaze + breath + steady mouth vent + long-blink latch) and hybrid play (`1–5` keys + camera breath), includes an **Invert polarity** toggle, opens gently on 6 BrPM phrasing without harsh failure states, and includes a full zero-camera Practice Bench and real-sitting Replay.
 
 ## Consent and Data Handling
 
-- **Explicit Consent Before Camera Access:** On load, **BELLOWS** opens at the Consent Gate with camera OFF (`Source: GATE`). Nothing constructs `SmartSpectraSDK` until the user ticks the consent box and clicks **Connect Live Camera**; **Practice Bench** and **Replay Sitting** never touch the camera.
-- **Video Never Saved or Uploaded:** Frames capture locally at `960×540` in native memory and drop immediately after metric extraction; the optional live preview renders only a normalized **36-point face oval silhouette**—never pixels or video.
-- **In-Memory Envelopes & Clean Exports:** Performance samples stay in browser memory for the current session only. **Export Audio (`.wav`)** synthesizes pure music audio, and **Preview Scroll (`.png`)** renders only note punches and breath curve—no images, identity, or audio recordings.
-- **SDK Telemetry, Presage §7.4 & API Key Hygiene:** `enableTelemetry: false`, `sdk.requestInsight()` is never called, and `cardioMetrics` is **OFF by default** (and suppressed below `40%` confidence when opted in). When live camera sensing runs, `SMARTSPECTRA_API_KEY` stays in a local gitignored `.env` and SmartSpectra connects over TLS for API key / credit validation and automatic §7.4 derived numeric summaries (never raw video).
-- **Non-Medical Disclaimer:** **BELLOWS** is solely an interactive musical instrument and calming breath-phrasing experience—not a medical device, vital monitor, diagnostic tool, or clinical wellness verdict.
+- **Camera OFF on launch:** Nothing initializes `SmartSpectraSDK` until the user ticks consent and clicks **Connect live camera**. Pressing **`Esc`** stops capture at once.
+- **No video saved or uploaded:** Live frames capture at `960×540` locally in native memory and drop immediately. Optional live preview draws only a 36-point face oval polygon. Only compact numeric scalars entered `data/live-sitting-v1-window-210-300.jsonl` and `web/public/sample-bellows-sitting.json` (zero video, images, or full 478-landmark arrays).
+- **Presage §7.4 & telemetry hygiene:** `enableTelemetry: false`, `sdk.requestInsight()` is never called, and `cardioMetrics` stays **OFF by default** (when opted in, readings `< 40%` confidence stay `null` and never affect sound). Per Presage §7.4, SmartSpectra still sends short derived numeric summaries (never raw video) to Presage during live capture.
+- **Non-medical scope:** Built strictly for musical expression and calm breathing phrasing, never clinical monitoring or diagnosis.
+
+## Limitations
+
+- **Lighting sensitivity in real rooms:** `1,799` of `9,751` frames (`18.4%`) in `live-sitting-v1.jsonl` returned `kTooDark` during initial dim-room capture before lighting improved (`t = 210..300 s` had `93.3%` face detection and `0` ghost-face pauses).
+- **Hosted preview is replay/practice only:** Live webcam capture requires running the local Node bridge (`npm start`) with a SmartSpectra API key because `@smartspectra/node-sdk` is native desktop software.
+- **Single-camera test hardware:** Thresholds were tuned on one Windows x64 laptop webcam (`CameraSelection.default`, `USB\VID_13D3`); the 3-second neutral calibration handles different seating offsets and resting eye heights, though multi-subject validation has not been run yet.
+- **Lineage note:** This is a clean Round Two project built from scratch after my Round One entry *AFTERIMAGE*; no Round One code, UI, or recordings are reused here.
+
+*AI assistance disclosure: Antigravity helped write and test the code, run offline signal analysis, redesign the UI, and draft this write-up. Every metric and bug count comes directly from `live-sitting-v1.jsonl`, `data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`, and `npm run check` (`28/28` tests passing).*

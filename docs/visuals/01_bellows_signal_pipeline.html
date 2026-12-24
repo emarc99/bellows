@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>BELLOWS Signal Pipeline</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 960px;
+    height: 640px;
+    background: #FFFFFF;
+    color: #111111;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+  }
+  .canvas {
+    width: 960px;
+    height: 640px;
+    padding: 46px 52px 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  h1 {
+    font-size: 24px;
+    font-weight: 650;
+    line-height: 1.24;
+    letter-spacing: -0.02em;
+    color: #111111;
+    max-width: 820px;
+  }
+  svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .code {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  .footer-note {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 16px;
+    border-top: 1px solid #D8DCE0;
+    font-size: 13px;
+    color: #575B5F;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <h1>SmartSpectra 30 Hz breath and face streams drive a bisonoric Anglo concertina locally</h1>
+
+  <svg viewBox="0 0 856 440" width="856" height="440" role="img" aria-label="Architecture flow from local SmartSpectra camera through four derived signal processing paths to Web Audio reed synthesis and keepsake exports">
+    <defs>
+      <marker id="arrDark" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#111111" />
+      </marker>
+      <marker id="arrTeal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#147A6C" />
+      </marker>
+    </defs>
+
+    <!-- Column headers -->
+    <text x="0" y="34" font-size="12" font-weight="600" fill="#575B5F">1. Local input (opt-in)</text>
+    <text x="208" y="34" font-size="12" font-weight="600" fill="#575B5F">2. BellowsProcessor (pure JS, 30 Hz)</text>
+    <text x="646" y="34" font-size="12" font-weight="600" fill="#575B5F">3. Instrument &amp; exports</text>
+    <line x1="0" y1="48" x2="856" y2="48" stroke="#D8DCE0" stroke-width="1" />
+
+    <!-- Column 1: Local camera -->
+    <rect x="0" y="132" width="166" height="148" fill="#F5F6F8" stroke="#111111" stroke-width="1.2" />
+    <text x="14" y="160" font-size="13" font-weight="650" fill="#111111">SmartSpectra SDK</text>
+    <text x="14" y="180" font-size="11.5" fill="#575B5F" class="code">CameraSelection</text>
+    <text x="14" y="196" font-size="11.5" fill="#575B5F" class="code">.default</text>
+    <line x1="14" y1="210" x2="152" y2="210" stroke="#D8DCE0" stroke-width="1" />
+    <text x="14" y="230" font-size="11.5" fill="#111111">960×540 @ 30 Hz</text>
+    <text x="14" y="248" font-size="11.5" fill="#147A6C">Zero video saved</text>
+    <text x="14" y="266" font-size="11.5" fill="#575B5F">Esc stops capture</text>
+
+    <!-- Alt source hint underneath -->
+    <text x="0" y="314" font-size="11.5" fill="#575B5F">Zero-camera fallbacks:</text>
+    <text x="0" y="332" font-size="11.5" fill="#111111">Practice bench (keys 1 to 5,</text>
+    <text x="0" y="348" font-size="11.5" fill="#111111">pleat drag) &amp; 90 s real replay</text>
+
+    <!-- Branching connectors 1 -> 2 -->
+    <path d="M 166 206 L 186 206 L 186 104 L 204 104" fill="none" stroke="#147A6C" stroke-width="1.5" marker-end="url(#arrTeal)" />
+    <path d="M 166 206 L 186 206 L 186 186 L 204 186" fill="none" stroke="#111111" stroke-width="1.2" marker-end="url(#arrDark)" />
+    <path d="M 166 206 L 186 206 L 186 268 L 204 268" fill="none" stroke="#111111" stroke-width="1.2" marker-end="url(#arrDark)" />
+    <path d="M 166 206 L 186 206 L 186 350 L 204 350" fill="none" stroke="#111111" stroke-width="1.2" marker-end="url(#arrDark)" />
+
+    <!-- Column 2: 4 parallel signal paths -->
+    <!-- Path 1: Respiratory bellows -->
+    <rect x="208" y="68" width="390" height="72" fill="#F2F8F7" stroke="#147A6C" stroke-width="1.4" />
+    <text x="224" y="92" font-size="12.5" font-weight="650" fill="#147A6C">Air chamber · upperTrace + lowerTrace</text>
+    <text x="224" y="111" font-size="11.5" fill="#111111">4.0 s OLS linear detrend + spike guard (|v| &gt; 80) + 220 ms RC lag</text>
+    <text x="224" y="128" font-size="11.2" fill="#575B5F" class="code">DRAW ≥ +0.11  |  turnaround silence  |  PRESS ≤ -0.11</text>
+
+    <!-- Path 2: Gaze column selector -->
+    <rect x="208" y="152" width="390" height="68" fill="#FFFFFF" stroke="#111111" stroke-width="1.1" />
+    <text x="224" y="176" font-size="12.5" font-weight="650" fill="#111111">Reed column selector · gazeScalar</text>
+    <text x="224" y="195" font-size="11.5" fill="#575B5F">Centered on 3 s neutralGaze with frozen-landmark guard</text>
+    <text x="224" y="210" font-size="11.2" fill="#575B5F" class="code">Columns I to V at offsets ±0.070, ±0.026 (0.008 hyst.)</text>
+
+    <!-- Path 3: Mouth vent vs talking lock -->
+    <rect x="208" y="232" width="390" height="72" fill="#FFFFFF" stroke="#111111" stroke-width="1.1" />
+    <text x="224" y="256" font-size="12.5" font-weight="650" fill="#111111">Mouth vent vs speech lock · MAR</text>
+    <text x="224" y="275" font-size="11.5" fill="#575B5F">Separates steady open-mouth hold from oscillating speech lips</text>
+    <text x="224" y="292" font-size="11.2" fill="#575B5F" class="code">Open ≥ 380 ms, std &lt; 0.14 -&gt; drone | else talking lock</text>
+
+    <!-- Path 4: Calibrated long-blink latch -->
+    <rect x="208" y="316" width="390" height="68" fill="#FFFFFF" stroke="#111111" stroke-width="1.1" />
+    <text x="224" y="340" font-size="12.5" font-weight="650" fill="#111111">Fifth drone latch · calibrated EAR</text>
+    <text x="224" y="359" font-size="11.5" fill="#575B5F">Ignores involuntary quick blinks so sight-reading never flickers</text>
+    <text x="224" y="374" font-size="11.2" fill="#575B5F" class="code">Closed ≥ 0.85 s (threshold clamp(0.80*EAR, 0.16, 0.295))</text>
+
+    <!-- Converging connectors 2 -> 3 -->
+    <path d="M 598 104 L 620 104 L 620 206 L 642 206" fill="none" stroke="#147A6C" stroke-width="1.5" marker-end="url(#arrTeal)" />
+    <path d="M 598 186 L 620 186 L 620 206" fill="none" stroke="#111111" stroke-width="1.2" />
+    <path d="M 598 268 L 620 268 L 620 206" fill="none" stroke="#111111" stroke-width="1.2" />
+    <path d="M 598 350 L 620 350 L 620 206" fill="none" stroke="#111111" stroke-width="1.2" />
+
+    <!-- Column 3: Web Audio & Keepsakes -->
+    <rect x="646" y="108" width="210" height="196" fill="#F5F6F8" stroke="#111111" stroke-width="1.2" />
+    <text x="662" y="136" font-size="13" font-weight="650" fill="#111111">Web Audio synth</text>
+    <text x="662" y="156" font-size="11.5" fill="#575B5F">Paired steel reeds (+4.5 cents)</text>
+    <text x="662" y="173" font-size="11.5" fill="#575B5F">Open dyad &amp; D3+A3 drone</text>
+    <text x="662" y="190" font-size="11.5" fill="#575B5F">4 ms valve transitions</text>
+    <text x="662" y="207" font-size="11.5" fill="#575B5F">390 Hz mahogany formant</text>
+    <line x1="662" y1="222" x2="840" y2="222" stroke="#D8DCE0" stroke-width="1" />
+    <text x="662" y="244" font-size="12" font-weight="650" fill="#147A6C">Music-only exports</text>
+    <text x="662" y="264" font-size="11.5" fill="#111111">16-bit PCM .wav audio</text>
+    <text x="662" y="282" font-size="11.5" fill="#111111">1600×920 scroll .png</text>
+
+    <!-- Quiet opt-in cardio note below Column 3 -->
+    <text x="646" y="340" font-size="11.5" font-weight="600" fill="#575B5F">Optional cardioMetrics:</text>
+    <text x="646" y="357" font-size="11.2" fill="#575B5F">Off by default. When opted in,</text>
+    <text x="646" y="373" font-size="11.2" fill="#575B5F">hidden below 40% confidence;</text>
+    <text x="646" y="389" font-size="11.2" fill="#575B5F">never drives pitch or pressure.</text>
+
+    <!-- Bottom quiet note -->
+    <text x="208" y="422" font-size="11.5" fill="#575B5F">enableTelemetry: false · requestInsight() never called · derived numeric summaries only per Presage §7.4</text>
+  </svg>
+
+  <div class="footer-note">
+    <span>All face geometry and breath curves stay local in memory</span>
+    <span>28/28 unit tests · 349-frame real replay</span>
+  </div>
+</div>
+</body>
+</html>

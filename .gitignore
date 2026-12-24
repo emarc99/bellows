@@ -7,3 +7,4 @@ recordings/*.jsonl
 *.log
 *.tsbuildinfo
 .DS_Store
+.vercel
