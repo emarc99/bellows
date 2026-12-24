@@ -1,27 +1,65 @@
 @import "tailwindcss";
 
 :root {
-  --vellum: #f6efe2;
-  --vellum-card: #fffaf0;
-  --mahogany: #2c1810;
-  --brass: #c88a2e;
-  --sea-ink: #13293d;
-  --muted: #5f666d;
-  --verdigris: #1f7a6b;
-  --terracotta: #c8553d;
-  --rule: #ddd2be;
+  --chamber-bg: #0d161f;
+  --chamber-bed: #0a121a;
+  --chamber-surface: #13212f;
+  --chamber-elevated: #18293a;
+  --chamber-rule: #22364a;
+  --ink-primary: #f1f4f6;
+  --ink-muted: #98a9b8;
+  --brass: #dba041;
+  --brass-soft: rgba(219, 160, 65, 0.16);
+  --draw: #2ec4a6;
+  --press: #eb684b;
+  --text-heading: 1.375rem;
+  --text-body: 0.9375rem;
+  --text-sm: 0.8125rem;
 }
 
+html,
 body {
-  background: var(--vellum);
-  color: var(--sea-ink);
+  background-color: var(--chamber-bg);
+  color: var(--ink-primary);
   font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
 }
 
-.font-serif-display {
-  font-family: "Instrument Serif", Georgia, serif;
+.font-display {
+  font-family: "Fraunces", Georgia, serif;
 }
 
-code, pre, .font-mono {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.type-heading {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: var(--text-heading);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.type-body {
+  font-size: var(--text-body);
+  line-height: 1.55;
+}
+
+.type-sm {
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

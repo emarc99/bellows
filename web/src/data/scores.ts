@@ -19,7 +19,7 @@ export interface ConcertinaScore {
 export const CONCERTINA_SCORES: readonly ConcertinaScore[] = [
   {
     id: "resonance-tide",
-    title: "Resonance Tide (4s Draw · 6s Press)",
+    title: "Resonance Tide",
     subtitle: "6-breaths/min coherent tide across soothing open chords.",
     cadenceHint: "Easy 4s Inhale Draw · Smooth 6s Exhale Press",
     slots: [
@@ -51,7 +51,7 @@ export const CONCERTINA_SCORES: readonly ConcertinaScore[] = [
   },
   {
     id: "lighthouse-waltz",
-    title: "Lighthouse Keeper's Waltz",
+    title: "Lighthouse Waltz",
     subtitle: "Crisp push-pull accordion dance cadence with Fifth Drone accents.",
     cadenceHint: "2.5s–3s brisk Draw/Press alternations",
     slots: [
@@ -68,7 +68,7 @@ export const CONCERTINA_SCORES: readonly ConcertinaScore[] = [
   {
     id: "open-bench",
     title: "Open Luthier Bench",
-    subtitle: "Unscripted concertina playing — explore every reed freely while etching the scroll.",
+    subtitle: "Unscripted concertina playing. Explore every reed freely while etching the scroll.",
     cadenceHint: "Free expression · Inhale Draw / Exhale Press / Open Mouth or Space for Drone",
     isFreeBench: true,
     slots: [],

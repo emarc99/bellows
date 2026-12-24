@@ -630,24 +630,30 @@ export default function App() {
     }
   }
 
+  const modeLabel =
+    sourceMode === "gate"
+      ? "Camera off"
+      : sourceMode === "practice"
+        ? "Practice bench"
+        : sourceMode === "replay"
+          ? "Recorded replay"
+          : "Live camera";
+
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-      {/* Masthead */}
-      <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 border-b-2 border-[#2c1810] pb-4">
-        <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#c88a2e] font-semibold">
-            Anglo-Style Free-Reed Breath Concertina · Presage SmartSpectra SDK
-          </p>
-          <h1 className="font-serif-display text-4xl sm:text-5xl text-[#2c1810] mt-1">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
+      {/* Compact single-line masthead */}
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#22364a] pb-4">
+        <div className="flex items-baseline gap-4 min-w-0">
+          <h1 className="font-display text-[1.9rem] sm:text-[2.25rem] font-semibold leading-none tracking-[-0.03em] text-[#f1f4f6] shrink-0">
             BELLOWS
           </h1>
-          <p className="mt-1 text-sm text-[#5f666d] max-w-2xl">
-            Bisonoric folk phrasing where every inhale draws an open chord, every exhale presses its
-            resolution, and hands-free gaze or mouth-vent valves blend the mahogany reed chamber.
+          <p className="hidden md:block type-sm text-[#98a9b8] truncate">
+            Bisonoric Anglo concertina driven by breathing, gaze, and mouth-vent reeds.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+        <nav className="flex items-center gap-3 type-sm" aria-label="Workspace controls">
+          <span className="text-[#98a9b8] tabular whitespace-nowrap">{modeLabel}</span>
           {sourceMode !== "gate" && (
             <button
               type="button"
@@ -655,10 +661,10 @@ export default function App() {
                 teardownSource();
                 setSourceMode("gate");
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#2c1810]/30 bg-[#fffaf0] px-3 py-1.5 text-[#2c1810] hover:bg-[#efe6d5] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#22364a] bg-[#13212f] px-3 py-1.5 text-[#f1f4f6] hover:border-[#dba041] transition-[background-color,border-color] duration-150 ease-out cursor-pointer whitespace-nowrap"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Consent Gate</span>
+              <ArrowLeft className="w-4 h-4" />
+              <span>Consent gate</span>
             </button>
           )}
           {sourceMode === "webcam" && (
@@ -668,16 +674,12 @@ export default function App() {
                 teardownSource();
                 setSourceMode("gate");
               }}
-              className="inline-flex items-center gap-1.5 rounded border border-[#c8553d] bg-[#fef2f0] px-2.5 py-1.5 font-semibold text-[#c8553d] hover:bg-[#fde3df] cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#eb684b] bg-[#eb684b]/14 px-3 py-1.5 font-semibold text-[#eb684b] hover:bg-[#eb684b]/24 transition-[background-color] duration-150 ease-out cursor-pointer whitespace-nowrap"
             >
-              <span className="h-2 w-2 rounded-full bg-[#c8553d] animate-pulse" />
-              <span>CAMERA ON · ESC TO STOP</span>
+              <span>Stop camera (Esc)</span>
             </button>
           )}
-          <span className="px-2.5 py-1.5 rounded border border-[#1f7a6b]/35 bg-[#ecfdf5] text-[#1f7a6b]">
-            Source: {sourceMode.toUpperCase()}
-          </span>
-        </div>
+        </nav>
       </header>
 
       {sourceMode === "gate" ? (
@@ -736,7 +738,7 @@ export default function App() {
             />
           </div>
 
-          <div className="lg:col-span-4">
+          <div className="lg:col-span-4 lg:sticky lg:top-5">
             <SignalReadoutBar
               sourceMode={sourceMode}
               frame={frame}
@@ -787,25 +789,26 @@ export default function App() {
 
       {/* Perforated Archival Scroll PNG Preview Modal */}
       {scrollPreviewUrl && (
-        <div className="fixed inset-0 z-50 bg-[#2c1810]/65 flex items-center justify-center p-4">
-          <div className="max-w-4xl w-full rounded-2xl border-2 border-[#2c1810] bg-[#fffaf0] p-4 sm:p-5 space-y-3 shadow-xl">
-            <div className="flex items-center justify-between">
-              <h3 className="font-serif-display text-2xl text-[#2c1810]">
-                Archival Perforated Concertina Scroll
+        <div className="fixed inset-0 z-50 bg-[#070d12]/80 flex items-center justify-center p-4">
+          <div className="max-w-4xl w-full rounded-xl border border-[#22364a] bg-[#13212f] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="type-heading text-[#f1f4f6]">
+                Archival perforated concertina scroll
               </h3>
               <div className="flex items-center gap-2">
                 <a
                   href={scrollPreviewUrl}
                   download={`bellows-scroll-${selectedScore.id}.png`}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f7a6b] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#176053]"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#dba041] px-3.5 py-2 type-sm font-semibold text-[#0d161f] hover:bg-[#e7b25a] transition-[background-color] duration-150 ease-out"
                 >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download PNG</span>
+                  <Download className="w-4 h-4" />
+                  <span>Download .png</span>
                 </a>
                 <button
                   type="button"
+                  aria-label="Close preview"
                   onClick={() => setScrollPreviewUrl(null)}
-                  className="rounded-lg border border-[#ddd2be] p-1.5 text-[#5f666d] hover:text-[#2c1810] cursor-pointer"
+                  className="rounded-lg border border-[#22364a] bg-[#18293a] p-2 text-[#98a9b8] hover:text-[#f1f4f6] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -813,8 +816,8 @@ export default function App() {
             </div>
             <img
               src={scrollPreviewUrl}
-              alt="Rendered Archival Perforated Concertina Music Roll"
-              className="w-full h-auto rounded-lg border border-[#ddd2be]"
+              alt="Rendered archival perforated concertina music roll"
+              className="w-full h-auto rounded-lg border border-[#22364a]"
             />
           </div>
         </div>
