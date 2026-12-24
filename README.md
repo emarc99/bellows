@@ -2,7 +2,7 @@
 
 **BELLOWS** turns an ordinary laptop webcam into a physically modeled **10-pleat Anglo-style free-reed concertina** powered by **`@smartspectra/node-sdk@3.5.0`** and Web Audio synthesis. Every inhale **draws** one pitch (`D4`, `E4`, `G4`, `A4`, `B4` + Open Dyad thirds), every exhale **presses** its bisonoric partner (`A3`, `B3`, `D4`, `F#4`, `G4`), coarse gaze or keys `1–5` pick the reed column, and a steady mouth vent or calibrated long-blink latch toggles the `D3+A3` fifth drone — with zero raw video saved or uploaded.
 
-- **Hosted Preview (Practice Bench + Real 90s Replay):** [LIVE_HOSTED_PREVIEW_URL]
+- **Hosted Preview (Practice Bench + Real 90s Replay):** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app)
 
 ![BELLOWS replaying a real 90-second Windows SmartSpectra sitting](docs/screenshots/02-bellows-webcam-replay-concertina.png)
 

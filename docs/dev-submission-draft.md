@@ -25,7 +25,7 @@ Unlike single-note breath sliders that only sweep filter cutoff, a real Anglo co
 
 ## Demo
 
-- **Hosted Browser Preview (Practice Bench + Replay of Real 90s Windows Sitting):** [LIVE_HOSTED_PREVIEW_URL] — runs zero-camera Practice Bench and replays 349 keyframes compiled from a real 90-second Windows SmartSpectra sitting (`t = 210..300 s`, `89.8 s` duration). Live webcam sensing runs locally via `npm start` because `@smartspectra/node-sdk` is a native desktop binary.
+- **Hosted Browser Preview (Practice Bench + Replay of Real 90s Windows Sitting):** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app) — runs zero-camera Practice Bench and replays 349 keyframes compiled from a real 90-second Windows SmartSpectra sitting (`t = 210..300 s`, `89.8 s` duration). Live webcam sensing runs locally via `npm start` because `@smartspectra/node-sdk` is a native desktop binary.
 - **Live Webcam Audio Demo Video (~2:00):** `[TODO_BEFORE_PUBLISH: Record 2-minute YouTube take playing Harbor Lantern Air live with audio, mouth-vent drone, speech lock, and Esc camera stop]`
 
 ![BELLOWS consent gate in Deep Atlantic Luthier Chamber theme](https://raw.githubusercontent.com/emarc99/bellows/main/docs/screenshots/01-bellows-consent-gate.png)
