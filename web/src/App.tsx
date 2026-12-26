@@ -259,6 +259,8 @@ export default function App() {
     manualColumnRef.current = 2;
     manualDroneRef.current = false;
     manualForceRef.current = "idle";
+    controlModeRef.current = "zero-hand-etude";
+    setControlMode("zero-hand-etude");
     setSourceMode("practice");
   }
 
@@ -289,6 +291,8 @@ export default function App() {
     teardownSource();
     resetSessionCounters();
     await getAudioEngine().unlock();
+    controlModeRef.current = "zero-hand-etude";
+    setControlMode("zero-hand-etude");
     setSourceMode("webcam");
 
     const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
