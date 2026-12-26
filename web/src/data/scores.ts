@@ -1,7 +1,19 @@
+export type EtudeTargetDirection = "draw" | "press" | "hold";
+
+export type EtudeOutcome =
+  | "hit"
+  | "wrong-reed"
+  | "hold-leak"
+  | "wrong-col"
+  | "under-air"
+  | "grace";
+
+export const ETUDE_GRACE_SEC = 0.45;
+
 export interface PhraseSlot {
   id: string;
   label: string;
-  direction: "draw" | "press";
+  direction: EtudeTargetDirection;
   column: number; // 0..4
   durationSec: number;
   recommendDrone?: boolean;
@@ -18,58 +30,96 @@ export interface ConcertinaScore {
 
 export const CONCERTINA_SCORES: readonly ConcertinaScore[] = [
   {
-    id: "resonance-tide",
-    title: "Resonance Tide",
-    subtitle: "6-breaths/min coherent tide across soothing open chords.",
-    cadenceHint: "Easy 4s Inhale Draw · Smooth 6s Exhale Press",
+    id: "harbor-watch-etude",
+    title: "Harbor Watch Etude",
+    subtitle:
+      "30-second bisonoric test of directional breath and silent breath-hold rests.",
+    cadenceHint:
+      "Inhale on Draw bars, exhale on Press bars, and hold completely still on Rest bars.",
     slots: [
-      { id: "rt-1", label: "Mast Swell", direction: "draw", column: 2, durationSec: 4 },
-      { id: "rt-2", label: "Harbour Ebb", direction: "press", column: 0, durationSec: 6 },
-      { id: "rt-3", label: "Lantern Lift", direction: "draw", column: 3, durationSec: 4 },
-      { id: "rt-4", label: "Home Ground", direction: "press", column: 2, durationSec: 6 },
-      { id: "rt-5", label: "Harbour Open", direction: "draw", column: 0, durationSec: 4 },
-      { id: "rt-6", label: "Keel Drift", direction: "press", column: 1, durationSec: 6 },
-      { id: "rt-7", label: "Mast Crest", direction: "draw", column: 2, durationSec: 4, recommendDrone: true },
-      { id: "rt-8", label: "Deep Rest", direction: "press", column: 2, durationSec: 6, recommendDrone: true },
+      { id: "hw-1", label: "Bell Draw", direction: "draw", column: 2, durationSec: 3.5 },
+      { id: "hw-2", label: "Same-Button Press", direction: "press", column: 2, durationSec: 3.5 },
+      { id: "hw-3", label: "Stillness Rest I", direction: "hold", column: 2, durationSec: 3.0 },
+      { id: "hw-4", label: "Lantern Lift", direction: "draw", column: 3, durationSec: 3.5 },
+      { id: "hw-5", label: "Keel Answer", direction: "press", column: 1, durationSec: 3.5 },
+      { id: "hw-6", label: "Stillness Rest II", direction: "hold", column: 1, durationSec: 3.0 },
+      { id: "hw-7", label: "Skylark Crest", direction: "draw", column: 4, durationSec: 3.5 },
+      { id: "hw-8", label: "Harbor Cadence", direction: "press", column: 3, durationSec: 3.5 },
+      {
+        id: "hw-9",
+        label: "Anchor Resolve",
+        direction: "press",
+        column: 0,
+        durationSec: 3.0,
+        recommendDrone: true,
+      },
     ],
   },
   {
-    id: "harbor-lantern",
-    title: "Harbor Lantern Air",
-    subtitle: "Gentle D Mixolydian sea air built for alternating Draw/Press breath phrasing.",
-    cadenceHint: "Equal 3s Draw & 3s Press phrasing across columns I–V",
+    id: "resonance-tide",
+    title: "Resonance Tide",
+    subtitle: "6 breaths per minute coherent tide with calm turnaround rests.",
+    cadenceHint: "4s Inhale Draw, 1.5s Silent Hold, and 4.5s Exhale Press.",
     slots: [
-      { id: "hl-1", label: "Step I", direction: "draw", column: 0, durationSec: 3 },
-      { id: "hl-2", label: "Step II", direction: "press", column: 1, durationSec: 3 },
-      { id: "hl-3", label: "Mast Rise", direction: "draw", column: 2, durationSec: 3 },
-      { id: "hl-4", label: "Lantern Warm", direction: "press", column: 3, durationSec: 3 },
-      { id: "hl-5", label: "Skylark Peak", direction: "draw", column: 4, durationSec: 3 },
-      { id: "hl-6", label: "Sail Fold", direction: "press", column: 4, durationSec: 3 },
-      { id: "hl-7", label: "Lantern Draw", direction: "draw", column: 3, durationSec: 3, recommendDrone: true },
-      { id: "hl-8", label: "Home Anchor", direction: "press", column: 2, durationSec: 3, recommendDrone: true },
+      { id: "rt-1", label: "Mast Swell", direction: "draw", column: 2, durationSec: 4 },
+      { id: "rt-2", label: "Tide Turn", direction: "hold", column: 2, durationSec: 1.5 },
+      { id: "rt-3", label: "Harbour Ebb", direction: "press", column: 0, durationSec: 4.5 },
+      { id: "rt-4", label: "Lantern Lift", direction: "draw", column: 3, durationSec: 4 },
+      { id: "rt-5", label: "Still Water", direction: "hold", column: 3, durationSec: 1.5 },
+      { id: "rt-6", label: "Home Ground", direction: "press", column: 2, durationSec: 4.5 },
+      {
+        id: "rt-7",
+        label: "Mast Crest",
+        direction: "draw",
+        column: 2,
+        durationSec: 4,
+        recommendDrone: true,
+      },
+      {
+        id: "rt-8",
+        label: "Deep Anchor",
+        direction: "press",
+        column: 2,
+        durationSec: 6,
+        recommendDrone: true,
+      },
     ],
   },
   {
     id: "lighthouse-waltz",
     title: "Lighthouse Waltz",
-    subtitle: "Crisp push-pull accordion dance cadence with Fifth Drone accents.",
-    cadenceHint: "2.5s–3s brisk Draw/Press alternations",
+    subtitle: "Brisk push-pull Anglo concertina air across all five reed columns.",
+    cadenceHint: "2.5s to 3s Draw and Press alternations with a mid-phrase rest.",
     slots: [
-      { id: "lw-1", label: "Bell Draw", direction: "draw", column: 0, durationSec: 2.5, recommendDrone: true },
+      {
+        id: "lw-1",
+        label: "Bell Draw",
+        direction: "draw",
+        column: 0,
+        durationSec: 2.5,
+        recommendDrone: true,
+      },
       { id: "lw-2", label: "Step Press", direction: "press", column: 2, durationSec: 2.5 },
       { id: "lw-3", label: "Beam Sweep", direction: "draw", column: 3, durationSec: 2.5 },
-      { id: "lw-4", label: "Stone Turn", direction: "press", column: 1, durationSec: 2.5 },
-      { id: "lw-5", label: "Gull Lift", direction: "draw", column: 4, durationSec: 2.5, recommendDrone: true },
+      { id: "lw-4", label: "Lamp Pause", direction: "hold", column: 3, durationSec: 2.0 },
+      { id: "lw-5", label: "Gull Lift", direction: "draw", column: 4, durationSec: 2.5 },
       { id: "lw-6", label: "Tide Back", direction: "press", column: 3, durationSec: 2.5 },
       { id: "lw-7", label: "Keel Lift", direction: "draw", column: 1, durationSec: 2.5 },
-      { id: "lw-8", label: "Anchor Cadence", direction: "press", column: 0, durationSec: 3.5, recommendDrone: true },
+      {
+        id: "lw-8",
+        label: "Anchor Cadence",
+        direction: "press",
+        column: 0,
+        durationSec: 3.0,
+        recommendDrone: true,
+      },
     ],
   },
   {
     id: "open-bench",
     title: "Open Luthier Bench",
     subtitle: "Unscripted concertina playing. Explore every reed freely while etching the scroll.",
-    cadenceHint: "Free expression · Inhale Draw / Exhale Press / Open Mouth or Space for Drone",
+    cadenceHint: "Free play: Inhale for Draw, exhale for Press, hold breath for silence.",
     isFreeBench: true,
     slots: [],
   },
@@ -78,6 +128,7 @@ export const CONCERTINA_SCORES: readonly ConcertinaScore[] = [
 export interface ActiveScoreSlot {
   slotIndex: number;
   slot: PhraseSlot;
+  elapsedInSlotSec: number;
   remainingSec: number;
   cycleSec: number;
   loopCursorSec: number;
@@ -97,6 +148,7 @@ export function getSlotAtTime(
       return {
         slotIndex: i,
         slot,
+        elapsedInSlotSec: Math.max(0, loopCursorSec - acc),
         remainingSec: Math.max(0, acc + slot.durationSec - loopCursorSec),
         cycleSec,
         loopCursorSec,
@@ -104,13 +156,42 @@ export function getSlotAtTime(
     }
     acc += slot.durationSec;
   }
+  const last = score.slots[score.slots.length - 1];
   return {
     slotIndex: score.slots.length - 1,
-    slot: score.slots[score.slots.length - 1],
+    slot: last,
+    elapsedInSlotSec: last.durationSec,
     remainingSec: 0,
     cycleSec,
     loopCursorSec,
   };
+}
+
+export function evaluateEtudeSlot(
+  slot: PhraseSlot,
+  elapsedInSlotSec: number,
+  actualDirection: "draw" | "press" | "turnaround",
+  actualColumn: number
+): { outcome: EtudeOutcome; matched: boolean | null } {
+  if (elapsedInSlotSec < ETUDE_GRACE_SEC) {
+    return { outcome: "grace", matched: null };
+  }
+  if (slot.direction === "hold") {
+    if (actualDirection === "turnaround") {
+      return { outcome: "hit", matched: true };
+    }
+    return { outcome: "hold-leak", matched: false };
+  }
+  if (actualDirection === "turnaround") {
+    return { outcome: "under-air", matched: false };
+  }
+  if (actualDirection !== slot.direction) {
+    return { outcome: "wrong-reed", matched: false };
+  }
+  if (actualColumn !== slot.column) {
+    return { outcome: "wrong-col", matched: false };
+  }
+  return { outcome: "hit", matched: true };
 }
 
 export interface ScrollSample {
@@ -123,6 +204,7 @@ export interface ScrollSample {
   diaphragmShare: number;
   breathSteadiness: number;
   phraseMatched?: boolean | null;
+  etudeOutcome?: EtudeOutcome | null;
   talking: boolean;
   droneActive: boolean;
   pulseRate: number | null;
@@ -131,6 +213,9 @@ export interface ScrollSample {
 export interface SessionSummaryMetrics {
   flowCoherencePct: number;
   phraseMatchPct: number | null;
+  silentHoldPct: number | null;
+  wrongReedCount: number;
+  holdLeakCount: number;
   cleanTurnarounds: number;
   diaphragmAvgPct: number;
   speechLockFrames: number;
@@ -142,6 +227,9 @@ export function computeSessionMetrics(samples: readonly ScrollSample[]): Session
     return {
       flowCoherencePct: 0,
       phraseMatchPct: null,
+      silentHoldPct: null,
+      wrongReedCount: 0,
+      holdLeakCount: 0,
       cleanTurnarounds: 0,
       diaphragmAvgPct: 35,
       speechLockFrames: 0,
@@ -158,6 +246,10 @@ export function computeSessionMetrics(samples: readonly ScrollSample[]): Session
   let droneFrames = 0;
   let guidedEvaluated = 0;
   let guidedMatched = 0;
+  let holdEvaluated = 0;
+  let holdSilent = 0;
+  let wrongReedCount = 0;
+  let holdLeakCount = 0;
 
   let prevDir: "draw" | "press" | null = null;
   let sawTurnaroundGap = false;
@@ -171,6 +263,16 @@ export function computeSessionMetrics(samples: readonly ScrollSample[]): Session
       guidedEvaluated += 1;
       if (s.phraseMatched) guidedMatched += 1;
     }
+    if (s.etudeOutcome === "wrong-reed") {
+      wrongReedCount += 1;
+    } else if (s.etudeOutcome === "hold-leak") {
+      holdLeakCount += 1;
+      holdEvaluated += 1;
+    } else if (s.etudeOutcome === "hit" && s.direction === "turnaround") {
+      holdEvaluated += 1;
+      holdSilent += 1;
+    }
+
     if (s.direction === "draw") {
       drawFrames += 1;
       if (prevDir === "press" && sawTurnaroundGap) cleanTurnarounds += 1;
@@ -189,20 +291,24 @@ export function computeSessionMetrics(samples: readonly ScrollSample[]): Session
   const flowCoherencePct = Math.round(steadinessSum / samples.length);
   const phraseMatchPct =
     guidedEvaluated > 0 ? Math.round((guidedMatched / guidedEvaluated) * 100) : null;
+  const silentHoldPct =
+    holdEvaluated > 0 ? Math.round((holdSilent / holdEvaluated) * 100) : null;
   const diaphragmAvgPct = Math.round((diaphragmSum / samples.length) * 100);
   const badges: string[] = [];
 
   if (drawFrames >= 4 && flowCoherencePct >= 72) badges.push("Silken Draw");
-  if (flowCoherencePct >= 82) badges.push("Steady Chamber");
-  if (phraseMatchPct !== null && phraseMatchPct >= 60) badges.push("Phrase Keeper");
+  if (silentHoldPct !== null && silentHoldPct >= 85) badges.push("Silent Rest");
+  if (phraseMatchPct !== null && phraseMatchPct >= 70) badges.push("Etude Keeper");
   if (cleanTurnarounds >= 1) badges.push("Clean Reversal");
-  if (diaphragmAvgPct >= 55) badges.push("Deep Bellows");
   if (droneFrames >= 4) badges.push("Drone Anchor");
   if (pressFrames >= 4 && drawFrames >= 4 && badges.length === 0) badges.push("First Phrase");
 
   return {
     flowCoherencePct,
     phraseMatchPct,
+    silentHoldPct,
+    wrongReedCount,
+    holdLeakCount,
     cleanTurnarounds,
     diaphragmAvgPct,
     speechLockFrames,

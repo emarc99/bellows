@@ -13,6 +13,7 @@ import { SignalReadoutBar } from "./components/SignalReadoutBar";
 import {
   CONCERTINA_SCORES,
   computeSessionMetrics,
+  evaluateEtudeSlot,
   getSlotAtTime,
   type ScrollSample,
 } from "./data/scores";
@@ -61,7 +62,7 @@ export default function App() {
 
   const [selectedScoreId, setSelectedScoreId] = useState(CONCERTINA_SCORES[0].id);
   const [showPhraseScore, setShowPhraseScore] = useState(true);
-  const [controlMode, setControlMode] = useState<ControlMode>("hands-free");
+  const [controlMode, setControlMode] = useState<ControlMode>("zero-hand-etude");
   const [autoBreathe, setAutoBreathe] = useState(true);
   const [muted, setMuted] = useState(false);
   const [richChord, setRichChord] = useState(true);
@@ -134,6 +135,17 @@ export default function App() {
     return audioRef.current;
   }
 
+  function resolveColumnForMode(sigColumn: number, elapsedSec: number): number {
+    if (controlModeRef.current === "keys-plus-breath") {
+      return manualColumnRef.current;
+    }
+    if (controlModeRef.current === "gaze-lab") {
+      return sigColumn;
+    }
+    const slotInfo = getSlotAtTime(selectedScoreRef.current, elapsedSec);
+    return slotInfo ? slotInfo.slot.column : manualColumnRef.current;
+  }
+
   function applyLiveFrame(next: BellowsSignalFrame, forceCol?: number, forceDrone?: boolean) {
     const effCol = forceCol ?? next.reedColumn;
     const effDrone = forceDrone ?? next.mouthCouplerActive;
@@ -176,11 +188,14 @@ export default function App() {
       lastSamplePushMsRef.current = nowMs;
       const activeNote = getActiveNoteForColumn(effCol, merged.bellowsDirection);
       const activeSlotInfo = getSlotAtTime(selectedScoreRef.current, scoreElapsedRef.current);
-      const phraseMatched =
-        activeSlotInfo && merged.bellowsDirection !== "turnaround"
-          ? merged.bellowsDirection === activeSlotInfo.slot.direction &&
-            effCol === activeSlotInfo.slot.column
-          : null;
+      const evalRes = activeSlotInfo
+        ? evaluateEtudeSlot(
+            activeSlotInfo.slot,
+            activeSlotInfo.elapsedInSlotSec,
+            merged.bellowsDirection,
+            effCol
+          )
+        : null;
 
       setSamples((prev) => [
         ...prev.slice(-260),
@@ -193,7 +208,8 @@ export default function App() {
           note: activeNote?.note ?? null,
           diaphragmShare: merged.diaphragmShare,
           breathSteadiness: merged.breathSteadiness,
-          phraseMatched,
+          phraseMatched: evalRes ? evalRes.matched : null,
+          etudeOutcome: evalRes ? evalRes.outcome : null,
           talking: merged.talking,
           droneActive: effDrone,
           pulseRate: merged.pulseRate,
@@ -282,8 +298,8 @@ export default function App() {
             setBlinkNotice({
               kind: "hold",
               label: manualDroneRef.current
-                ? "Long blink → Drone ON"
-                : "Long blink → Drone OFF",
+                ? "Long blink: Drone on"
+                : "Long blink: Drone off",
             });
             if (blinkNoticeTimerRef.current !== null) {
               window.clearTimeout(blinkNoticeTimerRef.current);
@@ -299,10 +315,9 @@ export default function App() {
             }
             blinkNoticeTimerRef.current = window.setTimeout(() => setBlinkNotice(null), 1400);
           }
-          const col =
-            controlModeRef.current === "keys-plus-breath"
-              ? manualColumnRef.current
-              : sig.reedColumn;
+          const tNow = (Date.now() - sessionStartMsRef.current) / 1000;
+          scoreElapsedRef.current = tNow;
+          const col = resolveColumnForMode(sig.reedColumn, tNow);
           const drone =
             controlModeRef.current === "keys-plus-breath"
               ? manualDroneRef.current
@@ -351,28 +366,33 @@ export default function App() {
         pressure = -0.72;
         bellowsPos = Math.max(0.05, bellowsPos - dt * 0.28);
       } else if (autoBreathe) {
-        // Smooth 10s (6 BrPM) respiratory tide (inhale draw / exhale press)
-        const phase = Math.sin((2 * Math.PI * tSec) / 10);
-        pressure = phase * 0.78;
-        bellowsPos = 0.5 - Math.cos((2 * Math.PI * tSec) / 10) * 0.36;
+        const slotInfo = getSlotAtTime(selectedScore, tSec);
+        if (slotInfo) {
+          if (slotInfo.slot.direction === "hold") {
+            pressure = 0;
+          } else {
+            const ramp = Math.min(1, slotInfo.elapsedInSlotSec / 0.45);
+            pressure = (slotInfo.slot.direction === "draw" ? 0.74 : -0.74) * ramp;
+            bellowsPos = Math.max(
+              0.08,
+              Math.min(
+                0.92,
+                bellowsPos + (slotInfo.slot.direction === "draw" ? 1 : -1) * dt * 0.22
+              )
+            );
+          }
+        } else {
+          // Smooth 10s (6 BrPM) respiratory tide on Open Luthier Bench
+          const phase = Math.sin((2 * Math.PI * tSec) / 10);
+          pressure = phase * 0.78;
+          bellowsPos = 0.5 - Math.cos((2 * Math.PI * tSec) / 10) * 0.36;
+        }
       }
 
       const direction =
         pressure >= 0.11 ? "draw" : pressure <= -0.11 ? "press" : "turnaround";
 
-      // When in hands-free mode + autoBreathe (and not dragging), follow selected score columns
-      let effCol = manualColumnRef.current;
-      if (
-        controlModeRef.current === "hands-free" &&
-        autoBreathe &&
-        !dragStateRef.current.active &&
-        selectedScore.slots.length > 0
-      ) {
-        const slotInfo = getSlotAtTime(selectedScore, tSec);
-        if (slotInfo) {
-          effCol = slotInfo.slot.column;
-        }
-      }
+      const effCol = resolveColumnForMode(manualColumnRef.current, tSec);
 
       applyLiveFrame(
         {
@@ -455,17 +475,10 @@ export default function App() {
           scoreElapsedRef.current = tVal;
           setScoreElapsedSec(tVal);
           setReplayProgressPct(((idx + 1) / frames.length) * 100);
-          if (
-            current.blinkHold &&
-            !current.talking &&
-            controlModeRef.current === "hands-free"
-          ) {
+          if (current.blinkHold && !current.talking) {
             manualDroneRef.current = !manualDroneRef.current;
           }
-          const col =
-            controlModeRef.current === "keys-plus-breath"
-              ? manualColumnRef.current
-              : current.reedColumn;
+          const col = resolveColumnForMode(current.reedColumn, tVal);
           const drone =
             controlModeRef.current === "keys-plus-breath"
               ? manualDroneRef.current
@@ -732,7 +745,10 @@ export default function App() {
               neutralGaze={
                 frame.calibration?.neutralGaze ?? bridgeStatus?.calibration?.neutralGaze ?? 0.5
               }
-              showGazeNeedle={sourceMode === "webcam" || sourceMode === "replay"}
+              showGazeNeedle={
+                (sourceMode === "webcam" || sourceMode === "replay") &&
+                controlMode === "gaze-lab"
+              }
               onSelectColumn={handleSelectColumn}
               onToggleDrone={handleToggleDrone}
               onDragBellows={

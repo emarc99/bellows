@@ -80,5 +80,5 @@ export interface BridgeStatus {
 }
 
 export type BridgeEnvironment = "checking" | "local" | "hosted";
-export type InputSourceMode = "gate" | "practice" | "replay" | "webcam";
-export type ControlMode = "hands-free" | "keys-plus-breath";
+export type InputSourceMode = "gate" | "practice" | "duet" | "replay" | "webcam";
+export type ControlMode = "zero-hand-etude" | "keys-plus-breath" | "gaze-lab";

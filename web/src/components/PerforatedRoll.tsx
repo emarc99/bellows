@@ -111,15 +111,26 @@ export function PerforatedRoll({
             <span
               className="font-semibold"
               style={{
-                color: currentSlot.direction === "draw" ? "#2ec4a6" : "#eb684b",
+                color:
+                  currentSlot.direction === "draw"
+                    ? "#2ec4a6"
+                    : currentSlot.direction === "press"
+                      ? "#eb684b"
+                      : "#dba041",
               }}
             >
-              {currentSlot.direction === "draw" ? "Inhale (draw)" : "Exhale (press)"}
+              {currentSlot.direction === "draw"
+                ? "Inhale (draw)"
+                : currentSlot.direction === "press"
+                  ? "Exhale (press)"
+                  : "Hold breath still (silent rest)"}
             </span>
             <span className="text-[#98a9b8]">·</span>
             <span className="text-[#f1f4f6] font-medium">
-              {currentSlot.label}: Column {targetCol.roman} ({targetCol.label}) ·{" "}
-              {currentSlot.direction === "draw" ? targetCol.drawNote : targetCol.pressNote}
+              {currentSlot.label}: Column {targetCol.roman} ({targetCol.label})
+              {currentSlot.direction === "hold"
+                ? " · Silence reeds"
+                : ` · ${currentSlot.direction === "draw" ? targetCol.drawNote : targetCol.pressNote}`}
             </span>
             {currentSlot.recommendDrone && (
               <span className="text-[#dba041]">· Add fifth drone</span>
@@ -181,7 +192,13 @@ export function PerforatedRoll({
                     const clippedX = Math.max(strikeX - 12, x);
                     const clippedW = Math.max(4, x + w - clippedX);
                     const y = ribbonHeight - 26 - slot.column * 26;
-                    const color = slot.direction === "draw" ? "#2ec4a6" : "#eb684b";
+                    const isHold = slot.direction === "hold";
+                    const color =
+                      slot.direction === "draw"
+                        ? "#2ec4a6"
+                        : slot.direction === "press"
+                          ? "#eb684b"
+                          : "#dba041";
                     els.push(
                       <rect
                         key={`target-${cycle}-${sIdx}`}
@@ -191,8 +208,9 @@ export function PerforatedRoll({
                         height="14"
                         rx="6"
                         fill={color}
-                        fillOpacity="0.2"
+                        fillOpacity={isHold ? "0.08" : "0.2"}
                         stroke={color}
+                        strokeDasharray={isHold ? "4 3" : undefined}
                         strokeWidth="1.2"
                       />
                     );
@@ -244,9 +262,28 @@ export function PerforatedRoll({
                 )}
 
                 {historySamples.map((s, idx) => {
-                  if (s.direction === "turnaround") return null;
                   const x = sampleX(s, idx, historySamples.length);
                   const y = ribbonHeight - 26 - s.column * 26;
+                  if (s.direction === "turnaround") {
+                    if (s.etudeOutcome === "hit") {
+                      return (
+                        <circle
+                          key={`rest-hit-${idx}`}
+                          cx={x}
+                          cy={y}
+                          r="3.2"
+                          fill="none"
+                          stroke="#dba041"
+                          strokeWidth="1.4"
+                        />
+                      );
+                    }
+                    return null;
+                  }
+                  const isFault =
+                    s.etudeOutcome === "wrong-reed" ||
+                    s.etudeOutcome === "hold-leak" ||
+                    s.etudeOutcome === "wrong-col";
                   return (
                     <g key={`punch-${idx}`}>
                       {s.phraseMatched && (
@@ -256,6 +293,17 @@ export function PerforatedRoll({
                           r="5.4"
                           fill="none"
                           stroke="#dba041"
+                          strokeWidth="1.5"
+                        />
+                      )}
+                      {isFault && (
+                        <circle
+                          cx={x}
+                          cy={y}
+                          r="5.8"
+                          fill="none"
+                          stroke="#eb684b"
+                          strokeDasharray="2 2"
                           strokeWidth="1.5"
                         />
                       )}
@@ -278,19 +326,24 @@ export function PerforatedRoll({
       {showPhraseScore && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 type-sm tabular text-[#98a9b8]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <span>
-              Flow coherence <strong className="text-[#f1f4f6]">{metrics.flowCoherencePct}%</strong>
-            </span>
             {metrics.phraseMatchPct !== null && (
               <span>
-                Phrase match <strong className="text-[#2ec4a6]">{metrics.phraseMatchPct}%</strong>
+                Etude score <strong className="text-[#2ec4a6]">{metrics.phraseMatchPct}%</strong>
+              </span>
+            )}
+            {metrics.silentHoldPct !== null && (
+              <span>
+                Rest silence <strong className="text-[#dba041]">{metrics.silentHoldPct}%</strong>
               </span>
             )}
             <span>
-              Turnarounds <strong className="text-[#f1f4f6]">{metrics.cleanTurnarounds}</strong>
+              Wrong reeds <strong className="text-[#f1f4f6]">{metrics.wrongReedCount}</strong>
             </span>
             <span>
-              Diaphragm avg <strong className="text-[#f1f4f6]">{metrics.diaphragmAvgPct}%</strong>
+              Hold leaks <strong className="text-[#f1f4f6]">{metrics.holdLeakCount}</strong>
+            </span>
+            <span>
+              Turnarounds <strong className="text-[#f1f4f6]">{metrics.cleanTurnarounds}</strong>
             </span>
             <span>
               Speech locks <strong className="text-[#f1f4f6]">{metrics.speechLockFrames}</strong>

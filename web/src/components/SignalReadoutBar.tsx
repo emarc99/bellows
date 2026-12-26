@@ -300,8 +300,8 @@ export function SignalReadoutBar({
               <span>Upper chest trace active</span>
               <span className="text-[#dba041]">Lower ribcage out of frame</span>
             </div>
-            <p className="text-xs text-[#98a9b8]/85">
-              Step back slightly to measure chest vs. diaphragm split.
+            <p className="type-sm text-[#98a9b8]/85">
+              Step back slightly to measure chest and diaphragm split.
             </p>
           </div>
         ) : (
@@ -327,29 +327,29 @@ export function SignalReadoutBar({
       {/* Connected segmented controls */}
       <div className="space-y-3 border-t border-[#22364a] pt-4">
         <div className="space-y-1.5">
-          <span className="block type-sm text-[#98a9b8]">Note selection</span>
+          <span className="block type-sm text-[#98a9b8]">Column control</span>
           <div
             role="group"
-            aria-label="Note selection mode"
-            className="grid grid-cols-2 rounded-lg border border-[#22364a] bg-[#0a121a] overflow-hidden type-sm"
+            aria-label="Column control mode"
+            className="grid grid-cols-3 rounded-lg border border-[#22364a] bg-[#0a121a] overflow-hidden type-sm"
           >
             <button
               type="button"
-              aria-pressed={controlMode === "hands-free"}
-              onClick={() => onChangeControlMode("hands-free")}
-              className={`px-2.5 py-2 transition-[background-color,color] duration-150 ease-out cursor-pointer ${
-                controlMode === "hands-free"
+              aria-pressed={controlMode === "zero-hand-etude"}
+              onClick={() => onChangeControlMode("zero-hand-etude")}
+              className={`px-2 py-2 transition-[background-color,color] duration-150 ease-out cursor-pointer ${
+                controlMode === "zero-hand-etude"
                   ? "bg-[#dba041] text-[#0d161f] font-semibold"
                   : "text-[#98a9b8] hover:text-[#f1f4f6]"
               }`}
             >
-              Hands-free gaze
+              Zero-hand
             </button>
             <button
               type="button"
               aria-pressed={controlMode === "keys-plus-breath"}
               onClick={() => onChangeControlMode("keys-plus-breath")}
-              className={`px-2.5 py-2 border-l border-[#22364a] transition-[background-color,color] duration-150 ease-out cursor-pointer ${
+              className={`px-2 py-2 border-l border-[#22364a] transition-[background-color,color] duration-150 ease-out cursor-pointer ${
                 controlMode === "keys-plus-breath"
                   ? "bg-[#dba041] text-[#0d161f] font-semibold"
                   : "text-[#98a9b8] hover:text-[#f1f4f6]"
@@ -357,7 +357,29 @@ export function SignalReadoutBar({
             >
               Keys 1 to 5
             </button>
+            <button
+              type="button"
+              aria-pressed={controlMode === "gaze-lab"}
+              onClick={() => onChangeControlMode("gaze-lab")}
+              className={`px-2 py-2 border-l border-[#22364a] transition-[background-color,color] duration-150 ease-out cursor-pointer ${
+                controlMode === "gaze-lab"
+                  ? "bg-[#dba041] text-[#0d161f] font-semibold"
+                  : "text-[#98a9b8] hover:text-[#f1f4f6]"
+              }`}
+            >
+              Gaze (lab)
+            </button>
           </div>
+          {controlMode === "zero-hand-etude" && (
+            <p className="type-sm text-[#98a9b8]">
+              Score steps the reed column automatically. Your breath direction and silent holds decide every note.
+            </p>
+          )}
+          {controlMode === "gaze-lab" && (
+            <p className="type-sm text-[#dba041]">
+              Experimental 5-zone webcam gaze. Use Zero-hand or Keys 1 to 5 for exact phrase timing.
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
