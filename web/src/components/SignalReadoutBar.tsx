@@ -162,7 +162,7 @@ export function SignalReadoutBar({
           </div>
           <p className="type-sm text-[#98a9b8] tabular">
             {sourceMode === "duet"
-              ? `Real SmartSpectra breath (${replayMeta?.frameCount ?? "..."} keyframes) drives the bellows. Press keys 1 to 5 to match the target column and beat the 22% hands-off baseline.`
+              ? `Real SmartSpectra breath (${replayMeta?.frameCount ?? "..."} keyframes, 25 phrases) drives the bellows. Press keys 1 to 5 to match the target column and beat the 27% hands-off baseline.`
               : `Streaming ${replayMeta?.frameCount ?? "..."} keyframes${
                   replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""
                 } from a real Windows SmartSpectra sitting across five reed columns, mouth vent, speech locks, and pulse gating.`}

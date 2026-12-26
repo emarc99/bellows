@@ -88,6 +88,7 @@ export default function App() {
   const blinkNoticeTimerRef = useRef<number | null>(null);
 
   // Live state refs read inside WebSocket callbacks and high-frequency audio loops
+  const sourceModeRef = useRef<InputSourceMode>(sourceMode);
   const controlModeRef = useRef<ControlMode>(controlMode);
   const mutedRef = useRef<boolean>(muted);
   const richChordRef = useRef<boolean>(richChord);
@@ -112,6 +113,10 @@ export default function App() {
     if (sourceMode === "duet" && duetScore) return duetScore;
     return CONCERTINA_SCORES.find((s) => s.id === selectedScoreId) ?? CONCERTINA_SCORES[0];
   }, [sourceMode, duetScore, selectedScoreId]);
+
+  useEffect(() => {
+    sourceModeRef.current = sourceMode;
+  }, [sourceMode]);
 
   useEffect(() => {
     controlModeRef.current = controlMode;
@@ -196,7 +201,8 @@ export default function App() {
             activeSlotInfo.slot,
             activeSlotInfo.elapsedInSlotSec,
             merged.bellowsDirection,
-            effCol
+            effCol,
+            sourceModeRef.current === "duet"
           )
         : null;
 

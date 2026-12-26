@@ -8,7 +8,7 @@ export type EtudeOutcome =
   | "under-air"
   | "grace";
 
-export const ETUDE_GRACE_SEC = 0.45;
+export const ETUDE_GRACE_SEC = 0.75;
 
 export interface PhraseSlot {
   id: string;
@@ -213,7 +213,7 @@ export function buildDuetScoreFromFrames(
     subtitle:
       "Real Windows SmartSpectra breathing drives the bellows. Finger keys 1 to 5 to match each column.",
     cadenceHint:
-      "Press keys 1 to 5 (or click brass buttons I to V) as each real recorded breath stroke reaches the strike line. Hands-off baseline: 22%.",
+      "Press keys 1 to 5 (or click brass buttons I to V) as each real recorded breath stroke reaches the strike line. Hands-off baseline: 27%.",
     slots,
   };
 }
@@ -255,8 +255,18 @@ export function evaluateEtudeSlot(
   slot: PhraseSlot,
   elapsedInSlotSec: number,
   actualDirection: "draw" | "press" | "turnaround",
-  actualColumn: number
+  actualColumn: number,
+  duetFingerOnly = false
 ): { outcome: EtudeOutcome; matched: boolean | null } {
+  if (duetFingerOnly) {
+    // In zero-camera Duet mode, the recording drives airflow; judge is scored purely on 1-5 column timing during active air
+    if (slot.direction === "hold" || actualDirection === "turnaround" || elapsedInSlotSec < 0.3) {
+      return { outcome: "grace", matched: null };
+    }
+    return actualColumn === slot.column
+      ? { outcome: "hit", matched: true }
+      : { outcome: "wrong-col", matched: false };
+  }
   if (elapsedInSlotSec < ETUDE_GRACE_SEC) {
     return { outcome: "grace", matched: null };
   }

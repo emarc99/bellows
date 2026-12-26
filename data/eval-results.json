@@ -1,0 +1,89 @@
+{
+  "hardwareBenchmark": {
+    "hold1_173_178s": {
+      "legacyOlsAgcV1": {
+        "frames": 150,
+        "silentPct": 2,
+        "leakPct": 98,
+        "minPressure": -0.8,
+        "maxPressure": 1
+      },
+      "stillnessGatedV2": {
+        "frames": 150,
+        "silentPct": 90,
+        "leakPct": 10,
+        "minPressure": -0.15,
+        "maxPressure": 0.14
+      }
+    },
+    "hold2_395_401s": {
+      "legacyOlsAgcV1": {
+        "frames": 180,
+        "silentPct": 6.1,
+        "leakPct": 93.9,
+        "minPressure": -0.99,
+        "maxPressure": 0.97
+      },
+      "stillnessGatedV2": {
+        "frames": 180,
+        "silentPct": 93.9,
+        "leakPct": 6.1,
+        "minPressure": -0.18,
+        "maxPressure": 0.03
+      }
+    },
+    "activeBreathing_180_190s": {
+      "stillnessGatedV2": {
+        "frames": 300,
+        "silentPct": 26.3,
+        "leakPct": 73.7,
+        "minPressure": -0.98,
+        "maxPressure": 0.99
+      }
+    },
+    "postHoldRecovery_402_406s": {
+      "stillnessGatedV2": {
+        "frames": 120,
+        "silentPct": 25,
+        "leakPct": 75,
+        "minPressure": -0.97,
+        "maxPressure": 0.84
+      }
+    }
+  },
+  "etudeNegativeControls": {
+    "intentionalPhrasing": {
+      "etudeScorePct": 97,
+      "restSilencePct": 100,
+      "wrongReeds": 0,
+      "holdLeaks": 0,
+      "evaluatedFrames": 465
+    },
+    "invertedPhaseControl": {
+      "etudeScorePct": 19,
+      "restSilencePct": 100,
+      "wrongReeds": 359,
+      "holdLeaks": 0,
+      "evaluatedFrames": 465
+    },
+    "blind6BrpmSineControl": {
+      "etudeScorePct": 53,
+      "restSilencePct": 22,
+      "wrongReeds": 56,
+      "holdLeaks": 70,
+      "evaluatedFrames": 465
+    }
+  },
+  "duetZeroCameraControls": {
+    "activeKeys1To5": {
+      "scorePct": 100,
+      "evaluatedFrames": 173,
+      "phraseCount": 25
+    },
+    "handsOffFixedColumn3": {
+      "scorePct": 27,
+      "evaluatedFrames": 173,
+      "phraseCount": 25
+    }
+  }
+}

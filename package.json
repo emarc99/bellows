@@ -9,10 +9,11 @@
     "dev:web": "npm --prefix web run dev",
     "build": "npm --prefix web run build",
     "start": "node bridge/server.mjs",
-    "test": "node --test bridge/bellows-processor.test.mjs scripts/compile-sitting.test.mjs",
+    "test": "node --test bridge/bellows-processor.test.mjs scripts/compile-sitting.test.mjs scripts/eval-bellows.test.mjs",
+    "eval": "node scripts/eval-bellows.mjs",
     "verify-sample": "node scripts/verify-sample.mjs",
     "analyze-sitting": "node scripts/analyze-sitting.mjs",
-    "check": "npm test && npm run verify-sample && npm run build"
+    "check": "npm test && npm run verify-sample && npm run eval && npm run build"
   },
   "dependencies": {
     "@smartspectra/node-sdk": "3.5.0",

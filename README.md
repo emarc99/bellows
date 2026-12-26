@@ -1,50 +1,96 @@
-# BELLOWS — Bisonoric Breath-Driven Anglo Concertina
+# BELLOWS: Bisonoric Breath-Driven Anglo Concertina & Stillness Etude
 
-**BELLOWS** turns an ordinary laptop webcam into a physically modeled **10-pleat Anglo-style free-reed concertina** powered by **`@smartspectra/node-sdk@3.5.0`** and Web Audio synthesis. Every inhale **draws** one pitch (`D4`, `E4`, `G4`, `A4`, `B4` + Open Dyad thirds), every exhale **presses** its bisonoric partner (`A3`, `B3`, `D4`, `F#4`, `G4`), coarse gaze or keys `1–5` pick the reed column, and a steady mouth vent or calibrated long-blink latch toggles the `D3+A3` fifth drone — with zero raw video saved or uploaded.
+**BELLOWS** turns a laptop webcam into a physically modeled **10-pleat bisonoric Anglo concertina** powered by **`@smartspectra/node-sdk@3.5.0`** and Web Audio free-reed synthesis. Unlike an ambient synth where any chest motion sounds pleasant, an Anglo concertina is **bisonoric**: inhaling (**Draw**) and exhaling (**Press**) on the **same button** sound **different reeds** (`D4/E4/G4/A4/B4` vs `A3/B3/D4/F#4/G4`), and **holding your breath completely still** is the only way to play a silent rest without leaking a reed.
 
-- **Hosted Preview (Practice Bench + Real 90s Replay):** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app)
+- **No Camera / No API Key Hosted Duet & Bench:** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app) — click **Play duet challenge** to finger keys `1–5` against 25 real recorded Windows SmartSpectra breath phrases (`27%` hands-off baseline vs `100%` matched fingering).
 
 ![BELLOWS replaying a real 90-second Windows SmartSpectra sitting](docs/screenshots/02-bellows-webcam-replay-concertina.png)
 
-## Architecture
+## How it works
 
-![SmartSpectra 30 Hz breath and face streams drive a bisonoric Anglo concertina locally](docs/visuals/01_bellows_signal_pipeline.png)
+```mermaid
+flowchart TD
+    Cam["Windows Webcam · 960x540 @ 30 Hz (CameraSelection.default)"] -->|"Consent-gated local capture (Esc stops immediately)"| SDK["@smartspectra/node-sdk@3.5.0 (enableTelemetry: false, cardio off by default)"]
+    SDK -->|"upperTrace · face landmarks · talking · validation"| Proc["Signal Physics · bridge/bellows-processor.mjs"]
 
-- **Signal Processor ([`bridge/bellows-processor.mjs`](bridge/bellows-processor.mjs))**: 4.0 s OLS linear detrending on `upperTrace`, `|v| > 80` spike filtering on `lowerTrace` (rejects tracker resets peaking at `916.36`), 220 ms RC air chamber, 3-second neutral calibration (`neutralGaze`, `baselineEar`, `baselineMar`), frozen camera-edge landmark guard, steady mouth-vent vs. oscillating speech separation (`open ≥ 380 ms, std < 0.14`), and calibrated `0.85 s` long-blink latch (`clamp(0.80 × EAR, 0.16, 0.295)`).
-- **Local Bridge ([`bridge/server.mjs`](bridge/server.mjs))**: Serves `http://127.0.0.1:4299`, enforces Windows `CameraSelection.default` at `960×540 @ 30fps`, removes unsupported `MetricType.APNEA`, sets `enableTelemetry: false`, keeps `cardioMetrics` off by default, and supports `--no-camera` or `--record <file.jsonl>`.
-- **Deep Atlantic Luthier Chamber UI (`web/src/`)**: Built with React 19, Vite, Tailwind v4, `Fraunces` + `Plus Jakarta Sans` (`tabular-nums`), horizontal pleat drag, time-aligned perforated breath roll, and `1600×920` archival blueprint PNG + 16-bit PCM `.wav` exports.
+    subgraph Physics["Stillness-Gated Bellows & Guardrails"]
+        Proc --> Still{"0.6s Span >= 0.48 & |Vel| >= 0.70?"}
+        Still -->|"No (flat breath-hold)"| Zero["0.00 Chamber Target · Silent Rest"]
+        Still -->|"Yes (active breath)"| Drift["Subtract 8.0s Slow Exposure Drift -> 220ms RC Air Chamber"]
+        Proc --> Guards["Speech Lock (MAR std >= 0.14) · Calibrated 0.85s Long-Blink Drone · Edge-Freeze Guard"]
+    end
 
-## Real Hardware Findings (`live-sitting-v1.jsonl`, 327.55 s @ 29.77 Hz)
+    Zero --> Mode{"Column Control Mode"}
+    Drift --> Mode
+    Mode -->|"Zero-hand etude (default)"| AutoCol["Score Auto-Steps Button I..V · Breath Direction & Holds Scored"]
+    Mode -->|"Keys 1 to 5 / Hosted Duet"| KeyCol["Single-Hand Keys 1..5 + Live or Recorded Breath"]
+    Mode -->|"Gaze (lab)"| GazeCol["Experimental 5-Zone Calibrated Iris + Yaw Gaze"]
 
-![Offline reprocessing of a 327.5 s real webcam sitting fixed five hardware signal bugs](docs/visuals/02_bellows_hardware_fixes_before_after.png)
+    AutoCol --> Synth["Web Audio Musette Free-Reed Synth + Perforated Roll (.png & 16-bit .wav)"]
+    KeyCol --> Synth
+    GazeCol --> Synth
+```
 
-- Gaze column transitions: `97 → 279` (`2.9×` range)
-- Mouth-vent drone frames unlocked from visual-talking collision (`271/281` collided): `0 → 69`
-- Frozen camera-edge landmark frames detected and relaxed: `358 stuck → 0 stuck`
-- `lowerTrace` reset spikes (`|v| > 80`, max `916.36`) rejected: `49 raw → 0 passed`
-- Calibrated long-blink drone latches (`baselineEar 0.345`): `0 → 1` (`216.09 s`)
+## Real Hardware Benchmarks & Negative Controls (`npm run eval`)
+
+Every number below is reproduced from committed numeric-only trace windows (`data/live-sitting-v2-breath-holds.jsonl`, `data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`) in CI with zero secrets (`node scripts/eval-bellows.mjs`):
+
+### 1. Fixing the 94%–98% Breath-Hold Fake-Draw Bug (`live-sitting-v2`, 11,622 live frames)
+
+Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a severe physical flaw: holding your breath right after a falling exhale left the earlier exhale inside the 4s regression window, fitting a negative slope that invented fake upward **Draw** velocity while shrinking `p95–p05` amplified sensor noise. Gating raw motion on a `0.6 s` stillness window (`span < 0.48` or `|vel| < 0.70`) before subtracting an `8.0 s` slow exposure-drift estimate eliminated the leak while preserving full dynamic range:
+
+| Real Webcam Window (`live-sitting-v2`) | Frames | Legacy 4s-OLS + AGC (`v1`) Silence | Legacy Reed Leak | Stillness-Gated + 8s Drift (`v2`) Silence | `v2` Pressure Range |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Breath-Hold 1** (`t = 173–178 s`) | 150 | `2.0%` | `98.0%` | **`90.0%` (`+88.0 pts`)** | `[-0.14, +0.13]` |
+| **Breath-Hold 2** (`t = 395–401 s`) | 180 | `6.1%` | `93.9%` | **`93.9%` (`+87.8 pts`)** | `[-0.16, +0.03]` |
+| **Active Breathing** (`t = 180–190 s`) | 300 | — | — | `27.0%` (turnarounds) | **`[-0.98, +0.99]`** |
+| **Post-Hold Recovery** (`t = 402–406 s`) | 120 | — | — | `26.7%` (turnarounds) | **`[-0.96, +0.82]`** |
+
+### 2. Harbor Watch Etude & Duet Negative-Control Ablation (`data/eval-results.json`)
+
+| Condition | Etude / Duet Score | Rest Silence | Wrong Reeds | Hold Leaks | What It Proves |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`97%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
+| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `359` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
+| **Blind 6 BrPM Continuous Sine Control** | `53%` | `22%` | `135` | `70` | Continuous calm breathing without intentional stillness fails silent Rest bars |
+| **Zero-Camera Duet (`Keys 1–5` vs Hands-Off Col III)** | **`100%` vs `27%`** | — | — | — | Active column fingering beats the hands-off baseline by `+73 pts` across 25 real breath phrases |
+
+### 3. Additional Windows Hardware Fixes (`live-sitting-v1`, 327.55 s @ 29.77 Hz)
+
+- **Speech-valve collision fix:** Separating steady open-mouth drone (`open >= 380 ms, std < 0.14`) from oscillating speech unlocked `0 -> 69` mouth-vent frames while keeping `93` real speech-lock frames muted.
+- **Calibrated `0.85 s` long-blink drone latch:** Scaling EAR to `clamp(0.80 * baselineEar, 0.16, 0.295)` (`baselineEar 0.345`) bridged `< 180 ms` eyelid jitter and ignored `37` involuntary quick blinks in `live-sitting-v2` while firing `7` intentional long-blink toggles across both `Zero-hand` and `Keys 1 to 5` modes.
+- **Honest lower-ribcage & gaze scope:** On desktop laptop framing (`live-sitting-v2`), `lowerTrace` was absent (`0/11,622` frames) and extreme head turns froze edge landmarks (`358` frames in `v1`). BELLOWS surfaces *"Lower ribcage out of frame"* instead of a frozen diaphragm bar, and demotes 5-zone webcam gaze to an optional `Gaze (lab)` toggle so **Zero-hand etude** and **Keys 1 to 5** stay effortless.
 
 ## Quickstart & Offline Verification
 
 ```bash
-cp .env.example .env      # Optional SMARTSPECTRA_API_KEY (not required for Practice/Replay)
+cp .env.example .env      # Optional SMARTSPECTRA_API_KEY (not required for Duet, Practice, or Replay)
 npm install
 npm --prefix web install
-npm run check             # 28/28 unit tests + 349-frame sample check + TypeScript/Vite build
+npm run check             # 32/32 tests + 349-frame sample check + negative-control eval + Vite build
 
-# Zero-camera bench:
+# Zero-camera local bench & Duet challenge:
 node bridge/server.mjs --port 4299 --no-camera
 
-# Reproduce real 90 s webcam sitting stats offline (compact numeric scalars only):
-node scripts/analyze-sitting.mjs data/live-sitting-v1-window-210-300.jsonl
-node scripts/compile-sitting.mjs data/live-sitting-v1-window-210-300.jsonl --reprocess
+# Live Windows webcam capture (with optional numeric-only JSONL recording):
+node bridge/server.mjs --port 4299 --record recordings/live-etude.jsonl
 ```
 
-## Privacy & Non-Medical Scope
+## Repository layout
 
-- Camera stays **OFF** on launch; live sensing requires explicit consent and stops immediately on **`Esc`**.
-- Raw video frames never leave native memory. Committed fixtures (`data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`) contain only numeric scalars.
-- `enableTelemetry: false`, `requestInsight()` is never called, `cardioMetrics` defaults OFF (hidden `< 40%` confidence), and per Presage §7.4 SmartSpectra sends only derived numeric summaries during live capture.
-- Musical instrument and calm breath phrasing only, never clinical monitoring or diagnosis.
+```text
+bridge/                 Zero-dependency signal physics (bellows-processor.mjs), 30 unit tests, local WS bridge
+web/src/                React 19 + Vite + Web Audio musette concertina, Perforated Roll, Duet & Zero-Hand Etude
+scripts/                4-way negative-control evaluator (eval-bellows.mjs), sitting compiler & analyzer
+data/                   Privacy-safe numeric-only real Windows sitting windows & committed eval-results.json
+.github/workflows/      Zero-secret CI running all 32 tests, hardware hold benchmark, and production build
+```
 
-*MIT License. Built with Antigravity (AI coding assistant). All signal counts come directly from `live-sitting-v1.jsonl` and `npm run check`.*
+## Consent, Privacy & Non-Medical Scope
+
+- **Consent first:** Camera stays **OFF** on launch. Live sensing starts only after explicit opt-in and stops immediately on **`Esc`** or **Stop camera**.
+- **Zero raw video stored or uploaded:** Frames decode in native memory at `960x540 @ 30fps` and drop immediately. Committed fixtures (`data/*.jsonl`, `web/public/sample-bellows-sitting.json`) and exports (`.wav`, `.png`) contain only numeric scalars and synthesized audio.
+- **Presage §7.4 & telemetry disclosure:** `enableTelemetry: false`, `requestInsight()` is never called, and `cardioMetrics` defaults **OFF** (opt-in readings `< 40%` confidence stay `null` and never affect pitch or scoring). Per Presage §7.4, the native SDK contacts Presage over HTTPS during live capture to validate API credits and transmits short derived numeric summaries (never raw video).
+- **Non-medical:** Built strictly as an accessible musical instrument and breath-phrasing game, never for diagnosis, treatment, or clinical monitoring.
+
+*MIT License. Built with Antigravity (AI coding assistant). All metrics come directly from `npm run eval` and `npm test`.*

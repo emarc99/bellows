@@ -49,7 +49,7 @@ export function ConsentGate({
               <span>Duet with recorded breath</span>
             </h3>
             <p className="type-sm text-[#98a9b8]">
-              No camera, no API key. Real SmartSpectra chest breathing pumps Draw, Press, and Rest while you press keys 1 to 5 to beat the 22% hands-off baseline.
+              No camera, no API key. Real SmartSpectra chest breathing pumps Draw, Press, and Rest while you press keys 1 to 5 to beat the 27% hands-off baseline.
             </p>
           </div>
           <button

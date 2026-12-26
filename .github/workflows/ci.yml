@@ -1,0 +1,33 @@
+name: BELLOWS Signal Physics, Negative Controls & Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify:
+    name: 32 Unit Tests, Real Webcam Hold Benchmark & Web Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run 32 signal processor & negative-control tests (zero native SDK required)
+        run: node --test bridge/bellows-processor.test.mjs scripts/compile-sitting.test.mjs scripts/eval-bellows.test.mjs
+
+      - name: Verify 349-frame Windows SmartSpectra sample sitting
+        run: node scripts/verify-sample.mjs
+
+      - name: Run 4-way Etude negative-control & real breath-hold benchmark
+        run: node scripts/eval-bellows.mjs
+
+      - name: Install web dependencies & build production bundle
+        run: npm --prefix web ci && npm --prefix web run build
