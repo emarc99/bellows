@@ -65,37 +65,46 @@ export function PerforatedRoll({
         </label>
       </div>
 
-      {/* Connected segmented tab bar replacing 4 boxed cards */}
+      {/* Connected segmented tab bar (or locked Duet banner when playing against recorded sitting) */}
       <div className="space-y-2">
-        <div
-          role="tablist"
-          aria-label="Concertina phrase scores"
-          className="grid grid-cols-2 sm:grid-cols-4 w-full rounded-lg border border-[#22364a] bg-[#13212f] overflow-hidden"
-        >
-          {CONCERTINA_SCORES.map((sc, idx) => {
-            const active = sc.id === selectedScore.id;
-            return (
-              <button
-                key={sc.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onSelectScore(sc.id)}
-                className={`px-3 py-2.5 text-left type-sm transition-[background-color,color] duration-150 ease-out cursor-pointer ${
-                  idx % 2 === 1 ? "border-l border-[#22364a]" : ""
-                } ${idx >= 2 ? "border-t sm:border-t-0 border-[#22364a]" : ""} ${
-                  idx > 0 ? "sm:border-l border-[#22364a]" : ""
-                } ${
-                  active
-                    ? "bg-[#dba041]/16 text-[#f1f4f6] font-semibold"
-                    : "text-[#98a9b8] hover:bg-[#18293a] hover:text-[#f1f4f6]"
-                }`}
-              >
-                <span className="block whitespace-nowrap">{sc.title}</span>
-              </button>
-            );
-          })}
-        </div>
+        {selectedScore.id === "recorded-breath-duet" ? (
+          <div className="rounded-lg border border-[#dba041]/55 bg-[#13212f] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 type-sm">
+            <span className="font-semibold text-[#f1f4f6]">{selectedScore.title}</span>
+            <span className="text-[#dba041] tabular">
+              {selectedScore.slots.length} real breath phrases
+            </span>
+          </div>
+        ) : (
+          <div
+            role="tablist"
+            aria-label="Concertina phrase scores"
+            className="grid grid-cols-2 sm:grid-cols-4 w-full rounded-lg border border-[#22364a] bg-[#13212f] overflow-hidden"
+          >
+            {CONCERTINA_SCORES.map((sc, idx) => {
+              const active = sc.id === selectedScore.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onSelectScore(sc.id)}
+                  className={`px-3 py-2.5 text-left type-sm transition-[background-color,color] duration-150 ease-out cursor-pointer ${
+                    idx % 2 === 1 ? "border-l border-[#22364a]" : ""
+                  } ${idx >= 2 ? "border-t sm:border-t-0 border-[#22364a]" : ""} ${
+                    idx > 0 ? "sm:border-l border-[#22364a]" : ""
+                  } ${
+                    active
+                      ? "bg-[#dba041]/16 text-[#f1f4f6] font-semibold"
+                      : "text-[#98a9b8] hover:bg-[#18293a] hover:text-[#f1f4f6]"
+                  }`}
+                >
+                  <span className="block whitespace-nowrap">{sc.title}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         <p className="type-sm text-[#98a9b8]">
           {selectedScore.cadenceHint}
           {selectedScore.isFreeBench

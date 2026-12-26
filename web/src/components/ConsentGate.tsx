@@ -7,6 +7,7 @@ interface ConsentGateProps {
   enableCardioOptIn: boolean;
   onToggleCameraConsent: (val: boolean) => void;
   onToggleCardioOptIn: (val: boolean) => void;
+  onEnterDuet: () => void;
   onEnterPractice: () => void;
   onEnterReplay: () => void;
   onConnectWebcam: () => void;
@@ -18,6 +19,7 @@ export function ConsentGate({
   enableCardioOptIn,
   onToggleCameraConsent,
   onToggleCardioOptIn,
+  onEnterDuet,
   onEnterPractice,
   onEnterReplay,
   onConnectWebcam,
@@ -28,13 +30,13 @@ export function ConsentGate({
     <section className="max-w-5xl mx-auto py-1 sm:py-2 space-y-5">
       <div className="space-y-2 border-b border-[#22364a] pb-4">
         <h2 className="font-display text-[2rem] sm:text-[2.5rem] font-medium leading-[1.1] tracking-[-0.03em] text-[#f1f4f6]">
-          Choose how to play
+          Breathe the bellows, or finger keys against a real sitting
         </h2>
         <p className="type-body text-[#98a9b8] max-w-[65ch]">
           Camera stays off until you opt in.{" "}
           {isHosted
-            ? "This hosted preview runs Practice bench and Replay of a real 90-second Windows SmartSpectra sitting directly in your browser."
-            : "Pick Practice bench for zero-camera play, Replay to inspect a real 90-second sitting, or consent below to connect your local webcam."}
+            ? "No camera or API key needed: play keys 1 to 5 against a real 90-second Windows SmartSpectra breathing trace, or explore the free practice bench."
+            : "Try the zero-camera Duet against a recorded sitting, open the Practice bench, or consent below to play hands-free with your local webcam."}
         </p>
       </div>
 
@@ -43,52 +45,61 @@ export function ConsentGate({
         <div className="flex flex-col justify-between gap-4 rounded-xl bg-[#13212f] border border-[#22364a] p-5">
           <div className="space-y-2">
             <h3 className="type-body font-semibold text-[#f1f4f6] flex items-center gap-2">
-              <Keyboard className="w-4 h-4 text-[#dba041] shrink-0" />
-              <span>Practice bench</span>
+              <Film className="w-4 h-4 text-[#dba041] shrink-0" />
+              <span>Duet with recorded breath</span>
             </h3>
             <p className="type-sm text-[#98a9b8]">
-              Play immediately with keyboard keys 1 to 5, pointer-dragged bellows pleats, or 6 breaths per minute auto-bellows.
+              No camera, no API key. Real SmartSpectra chest breathing pumps Draw, Press, and Rest while you press keys 1 to 5 to beat the 22% hands-off baseline.
             </p>
           </div>
           <button
             type="button"
-            onClick={onEnterPractice}
+            onClick={onEnterDuet}
             className="w-full rounded-lg bg-[#dba041] px-4 py-2.5 type-sm font-semibold text-[#0d161f] hover:bg-[#e7b25a] transition-[background-color,color] duration-150 ease-out cursor-pointer"
           >
-            Open practice bench
+            Play duet challenge
           </button>
         </div>
 
         <div className="flex flex-col justify-between gap-4 rounded-xl bg-[#13212f] border border-[#22364a] p-5">
           <div className="space-y-2">
             <h3 className="type-body font-semibold text-[#f1f4f6] flex items-center gap-2">
-              <Film className="w-4 h-4 text-[#2ec4a6] shrink-0" />
-              <span>Replay real sitting</span>
+              <Keyboard className="w-4 h-4 text-[#2ec4a6] shrink-0" />
+              <span>Practice and replay bench</span>
             </h3>
             <p className="type-sm text-[#98a9b8]">
-              Stream 349 keyframes compiled from a real 90-second Windows webcam sitting across all five reed columns, mouth vent, speech locks, and pulse gating.
+              Test the 30-second Harbor Watch Etude with W and S keys, pointer-dragged pleats, or inspect the raw 349-keyframe Windows sitting hands-off.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onEnterReplay}
-            className="w-full rounded-lg border border-[#2ec4a6] bg-[#2ec4a6]/10 px-4 py-2.5 type-sm font-semibold text-[#2ec4a6] hover:bg-[#2ec4a6]/20 transition-[background-color,border-color,color] duration-150 ease-out cursor-pointer"
-          >
-            Play recorded sitting
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onEnterPractice}
+              className="rounded-lg border border-[#2ec4a6] bg-[#2ec4a6]/10 px-3 py-2.5 type-sm font-semibold text-[#2ec4a6] hover:bg-[#2ec4a6]/20 transition-[background-color,border-color,color] duration-150 ease-out cursor-pointer"
+            >
+              Practice
+            </button>
+            <button
+              type="button"
+              onClick={onEnterReplay}
+              className="rounded-lg border border-[#22364a] bg-[#18293a] px-3 py-2.5 type-sm font-semibold text-[#f1f4f6] hover:border-[#2ec4a6] transition-[background-color,border-color,color] duration-150 ease-out cursor-pointer"
+            >
+              Watch sitting
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col justify-between gap-4 rounded-xl bg-[#13212f] border border-[#22364a] p-5">
           <div className="space-y-2">
             <h3 className="type-body font-semibold text-[#f1f4f6] flex items-center gap-2">
               <Camera className="w-4 h-4 text-[#98a9b8] shrink-0" />
-              <span>{isHosted ? "Local bridge only" : "Live webcam"}</span>
+              <span>{isHosted ? "Local bridge only" : "Live webcam etude"}</span>
             </h3>
             <p className="type-sm text-[#98a9b8]">
               {isHosted
-                ? "Run npm start locally with a SmartSpectra key to connect a real webcam. Practice and Replay work fully in this browser."
+                ? "Clone the repo and run npm start locally with a free SmartSpectra key for 30 Hz Zero-Hand Etude capture."
                 : cameraConsent
-                  ? "Connect the local SmartSpectra bridge at 960 by 540 pixels and press Esc any time to stop capture."
+                  ? "Play Zero-Hand Harbor Watch Etude at 30 Hz locally. Press Esc any time to stop capture."
                   : "Tick the live sensing consent box below before connecting your local webcam."}
             </p>
           </div>

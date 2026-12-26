@@ -146,10 +146,12 @@ export function SignalReadoutBar({
         </div>
       )}
 
-      {sourceMode === "replay" && (
+      {(sourceMode === "replay" || sourceMode === "duet") && (
         <div className="space-y-2.5 border-b border-[#22364a] pb-5">
           <div className="flex items-center justify-between type-sm tabular">
-            <span className="font-semibold text-[#f1f4f6]">Recorded sitting replay</span>
+            <span className="font-semibold text-[#f1f4f6]">
+              {sourceMode === "duet" ? "Duet against recorded breath" : "Recorded sitting replay"}
+            </span>
             <span className="font-semibold text-[#2ec4a6]">{Math.round(replayProgressPct)}%</span>
           </div>
           <div className="h-2 rounded-full bg-[#0a121a] overflow-hidden">
@@ -159,8 +161,11 @@ export function SignalReadoutBar({
             />
           </div>
           <p className="type-sm text-[#98a9b8] tabular">
-            Streaming {replayMeta?.frameCount ?? "..."} keyframes
-            {replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""} from a real Windows SmartSpectra sitting across five reed columns, mouth vent, speech locks, and pulse gating.
+            {sourceMode === "duet"
+              ? `Real SmartSpectra breath (${replayMeta?.frameCount ?? "..."} keyframes) drives the bellows. Press keys 1 to 5 to match the target column and beat the 22% hands-off baseline.`
+              : `Streaming ${replayMeta?.frameCount ?? "..."} keyframes${
+                  replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""
+                } from a real Windows SmartSpectra sitting across five reed columns, mouth vent, speech locks, and pulse gating.`}
           </p>
         </div>
       )}

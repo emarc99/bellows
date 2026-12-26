@@ -12,9 +12,11 @@ import { PerforatedRoll } from "./components/PerforatedRoll";
 import { SignalReadoutBar } from "./components/SignalReadoutBar";
 import {
   CONCERTINA_SCORES,
+  buildDuetScoreFromFrames,
   computeSessionMetrics,
   evaluateEtudeSlot,
   getSlotAtTime,
+  type ConcertinaScore,
   type ScrollSample,
 } from "./data/scores";
 import type {
@@ -61,6 +63,7 @@ export default function App() {
   const [replayMeta, setReplayMeta] = useState<ReplayMetadata | null>(null);
 
   const [selectedScoreId, setSelectedScoreId] = useState(CONCERTINA_SCORES[0].id);
+  const [duetScore, setDuetScore] = useState<ConcertinaScore | null>(null);
   const [showPhraseScore, setShowPhraseScore] = useState(true);
   const [controlMode, setControlMode] = useState<ControlMode>("zero-hand-etude");
   const [autoBreathe, setAutoBreathe] = useState(true);
@@ -105,10 +108,10 @@ export default function App() {
   const sessionStartMsRef = useRef<number>(Date.now());
   const lastSamplePushMsRef = useRef<number>(0);
 
-  const selectedScore = useMemo(
-    () => CONCERTINA_SCORES.find((s) => s.id === selectedScoreId) ?? CONCERTINA_SCORES[0],
-    [selectedScoreId]
-  );
+  const selectedScore = useMemo(() => {
+    if (sourceMode === "duet" && duetScore) return duetScore;
+    return CONCERTINA_SCORES.find((s) => s.id === selectedScoreId) ?? CONCERTINA_SCORES[0];
+  }, [sourceMode, duetScore, selectedScoreId]);
 
   useEffect(() => {
     controlModeRef.current = controlMode;
@@ -253,12 +256,25 @@ export default function App() {
     setSourceMode("practice");
   }
 
+  async function enterDuet() {
+    teardownSource();
+    resetSessionCounters();
+    await getAudioEngine().unlock();
+    manualColumnRef.current = 2;
+    manualDroneRef.current = false;
+    controlModeRef.current = "keys-plus-breath";
+    setControlMode("keys-plus-breath");
+    setSourceMode("duet");
+  }
+
   async function enterReplay() {
     teardownSource();
     resetSessionCounters();
     await getAudioEngine().unlock();
     manualColumnRef.current = 2;
     manualDroneRef.current = false;
+    controlModeRef.current = "zero-hand-etude";
+    setControlMode("zero-hand-etude");
     setSourceMode("replay");
   }
 
@@ -438,9 +454,9 @@ export default function App() {
     };
   }, []);
 
-  // Replay 4Hz Recorded Calibration / Sitting loop
+  // Replay & Duet 4Hz Recorded Sitting loop
   useEffect(() => {
-    if (sourceMode !== "replay") return;
+    if (sourceMode !== "replay" && sourceMode !== "duet") return;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -450,6 +466,12 @@ export default function App() {
         if (cancelled) return;
         const frames = (data.frames ?? []) as BellowsSignalFrame[];
         if (frames.length === 0) return;
+
+        if (sourceMode === "duet") {
+          const built = buildDuetScoreFromFrames(frames);
+          selectedScoreRef.current = built;
+          setDuetScore(built);
+        }
 
         const firstT = Number(frames[0]?.t ?? 0);
         const lastT = Number(frames[frames.length - 1]?.t ?? firstT);
@@ -672,9 +694,11 @@ export default function App() {
       ? "Camera off"
       : sourceMode === "practice"
         ? "Practice bench"
-        : sourceMode === "replay"
-          ? "Recorded replay"
-          : "Live camera";
+        : sourceMode === "duet"
+          ? "Duet challenge"
+          : sourceMode === "replay"
+            ? "Recorded replay"
+            : "Live camera";
 
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 space-y-6">
@@ -726,6 +750,7 @@ export default function App() {
           enableCardioOptIn={enableCardioOptIn}
           onToggleCameraConsent={setCameraConsent}
           onToggleCardioOptIn={setEnableCardioOptIn}
+          onEnterDuet={enterDuet}
           onEnterPractice={enterPractice}
           onEnterReplay={enterReplay}
           onConnectWebcam={enterWebcam}

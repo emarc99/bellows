@@ -134,6 +134,90 @@ export interface ActiveScoreSlot {
   loopCursorSec: number;
 }
 
+const DUET_COLUMN_PATTERN = [2, 3, 1, 4, 2, 0, 3, 4, 1, 0] as const;
+const DUET_LABELS: Record<EtudeTargetDirection, readonly string[]> = {
+  draw: ["Inhale Draw", "Harbor Lift", "Skylark Draw", "Lantern Swell"],
+  press: ["Exhale Press", "Keel Press", "Anchor Press", "Cadence Press"],
+  hold: ["Turnaround Rest", "Silent Pause"],
+};
+
+/**
+ * Derive a deterministic ConcertinaScore directly from a recorded SmartSpectra sitting's
+ * real breath phases so zero-camera Duet mode stays 100% locked to the recorded bellows.
+ */
+export function buildDuetScoreFromFrames(
+  frames: ReadonlyArray<{ t?: number; bellowsDirection: "draw" | "press" | "turnaround" }>
+): ConcertinaScore {
+  if (frames.length < 4) {
+    return CONCERTINA_SCORES[0];
+  }
+
+  const rawRuns: Array<{ dir: EtudeTargetDirection; startT: number; endT: number }> = [];
+  const firstT = Number(frames[0]?.t ?? 0);
+
+  for (let i = 0; i < frames.length; i += 1) {
+    const f = frames[i];
+    const t = Math.max(0, Number(f.t ?? i * 0.25) - firstT);
+    const nextT =
+      i + 1 < frames.length
+        ? Math.max(t + 0.05, Number(frames[i + 1].t ?? (i + 1) * 0.25) - firstT)
+        : t + 0.25;
+    const dir: EtudeTargetDirection =
+      f.bellowsDirection === "turnaround" ? "hold" : f.bellowsDirection;
+
+    const prev = rawRuns[rawRuns.length - 1];
+    if (prev && prev.dir === dir) {
+      prev.endT = nextT;
+    } else {
+      rawRuns.push({ dir, startT: t, endT: nextT });
+    }
+  }
+
+  // Merge micro-transitions (< 0.8s) into the preceding run so finger targets stay playable
+  const merged: Array<{ dir: EtudeTargetDirection; durationSec: number }> = [];
+  for (const run of rawRuns) {
+    const dur = Math.max(0.05, run.endT - run.startT);
+    if (merged.length > 0 && dur < 0.8) {
+      merged[merged.length - 1].durationSec += dur;
+    } else if (merged.length > 0 && merged[merged.length - 1].dir === run.dir) {
+      merged[merged.length - 1].durationSec += dur;
+    } else {
+      merged.push({ dir: run.dir, durationSec: dur });
+    }
+  }
+
+  let activeStrokeIdx = 0;
+  let prevCol = 2;
+  const slots: PhraseSlot[] = merged.map((seg, idx) => {
+    const col =
+      seg.dir === "hold"
+        ? prevCol
+        : DUET_COLUMN_PATTERN[activeStrokeIdx % DUET_COLUMN_PATTERN.length];
+    if (seg.dir !== "hold") {
+      activeStrokeIdx += 1;
+      prevCol = col;
+    }
+    const bank = DUET_LABELS[seg.dir];
+    return {
+      id: `duet-${idx + 1}`,
+      label: bank[idx % bank.length],
+      direction: seg.dir,
+      column: col,
+      durationSec: Number(seg.durationSec.toFixed(2)),
+    };
+  });
+
+  return {
+    id: "recorded-breath-duet",
+    title: "Recorded Breath Duet",
+    subtitle:
+      "Real Windows SmartSpectra breathing drives the bellows. Finger keys 1 to 5 to match each column.",
+    cadenceHint:
+      "Press keys 1 to 5 (or click brass buttons I to V) as each real recorded breath stroke reaches the strike line. Hands-off baseline: 22%.",
+    slots,
+  };
+}
+
 export function getSlotAtTime(
   score: ConcertinaScore,
   elapsedSec: number
