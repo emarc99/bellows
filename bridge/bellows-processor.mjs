@@ -179,6 +179,50 @@ export function olsDetrend(samples) {
   return { detrended, range: maxV - minV, slopePerSec: slope };
 }
 
+export const BREATH_VEL_WINDOW_MS = 350;
+export const BREATH_STILL_WINDOW_MS = 600;
+export const BREATH_STILL_SPAN = 0.48;
+export const BREATH_VEL_DEADBAND = 0.7;
+export const BREATH_VEL_FULLSCALE = 2.0;
+export const BREATH_DRIFT_WINDOW_MS = 8000;
+export const BREATH_DRIFT_MIN_SPAN_MS = 5500;
+
+/**
+ * Physical stillness-gated breath pressure from chest samples ({ts, value}).
+ * Uses an 8-second slow drift slope (only once >=5.5s of samples exist, longer than a
+ * full breath cycle) so steady camera exposure drift is removed without letting a 4-second
+ * OLS line invent fake DRAW during a flat breath-hold after an exhale.
+ */
+export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePerSec = 0) {
+  if (!samples || samples.length < 4) return 0;
+  const velCut = nowMs - BREATH_VEL_WINDOW_MS;
+  const stillCut = nowMs - BREATH_STILL_WINDOW_MS;
+  const drift = Number.isFinite(driftSlopePerSec) ? driftSlopePerSec : 0;
+  let first = null;
+  const last = samples[samples.length - 1];
+  const tRef = last.ts;
+  let min = Infinity;
+  let max = -Infinity;
+  let velCount = 0;
+  for (let i = samples.length - 1; i >= 0; i -= 1) {
+    const s = samples[i];
+    if (s.ts < stillCut) break;
+    const adj = s.value - drift * ((s.ts - tRef) / 1000);
+    if (adj < min) min = adj;
+    if (adj > max) max = adj;
+    if (s.ts >= velCut) {
+      first = s;
+      velCount += 1;
+    }
+  }
+  if (!first || velCount < 4 || max - min < BREATH_STILL_SPAN) return 0;
+  const dt = Math.max((last.ts - first.ts) / 1000, 0.05);
+  const vel = ((last.value - first.value) / dt - drift) * polarity;
+  const mag = Math.max(0, Math.abs(vel) - BREATH_VEL_DEADBAND);
+  if (mag === 0) return 0;
+  return clamp((Math.sign(vel) * mag) / BREATH_VEL_FULLSCALE, -1, 1);
+}
+
 export class BellowsProcessor {
   constructor(options = {}) {
     this.mirrorX = options.mirrorX ?? true;
@@ -294,6 +338,7 @@ export class BellowsProcessor {
 
   reset() {
     this.upperSamples = [];
+    this.driftSamples = [];
     this.lowerSamples = [];
     this.bellowsPosition = 0.5;
     this.bellowsPressure = 0;
@@ -543,6 +588,7 @@ export class BellowsProcessor {
       ) {
         this.faceLostPaused = true;
         this.upperSamples = [];
+        this.driftSamples = [];
         this.lowerSamples = [];
         this.bellowsPressure = 0;
         this.bellowsDirection = "turnaround";
@@ -670,6 +716,7 @@ export class BellowsProcessor {
               ? nowMs - (upperIn.length - 1 - i) * 33
               : nowMs;
         this.upperSamples.push({ ts, value: s.value });
+        this.driftSamples.push({ ts, value: s.value });
       }
       for (let i = 0; i < lowerIn.length; i += 1) {
         const s = lowerIn[i];
@@ -683,8 +730,12 @@ export class BellowsProcessor {
     }
 
     const cutoff = nowMs - this.breathWindowMs;
+    const driftCutoff = nowMs - BREATH_DRIFT_WINDOW_MS;
     while (this.upperSamples.length > 0 && this.upperSamples[0].ts < cutoff) {
       this.upperSamples.shift();
+    }
+    while (this.driftSamples.length > 0 && this.driftSamples[0].ts < driftCutoff) {
+      this.driftSamples.shift();
     }
     while (this.lowerSamples.length > 0 && this.lowerSamples[0].ts < cutoff) {
       this.lowerSamples.shift();
@@ -726,31 +777,20 @@ export class BellowsProcessor {
         (this.bellowsPosition * 0.72 + (Number.isFinite(centeredPos) ? centeredPos : normalizedPos || medianPos) * 0.28).toFixed(3)
       );
 
-      // Estimate recent slope over ~230ms (approx last 7 samples at 30Hz, or proportionally in sparse bursts)
-      const lookbackIdx = Math.max(
-        0,
-        upperFit.detrended.length - 1 - Math.min(8, Math.max(2, Math.floor(upperFit.detrended.length / 8)))
+      // Short-window stillness-gated chest velocity with 8-second slow drift estimation:
+      // removes steady exposure drift without letting a 4s OLS line invent fake DRAW on breath holds.
+      const driftSpanMs =
+        this.driftSamples.length >= 2
+          ? this.driftSamples[this.driftSamples.length - 1].ts - this.driftSamples[0].ts
+          : 0;
+      const slowDriftSlope =
+        driftSpanMs >= BREATH_DRIFT_MIN_SPAN_MS ? olsDetrend(this.driftSamples).slopePerSec : 0;
+      rawTargetPressure = computeBreathPressure(
+        this.upperSamples,
+        nowMs,
+        polarity,
+        slowDriftSlope
       );
-      const dtVel = Math.max(
-        (this.upperSamples[this.upperSamples.length - 1].ts - this.upperSamples[lookbackIdx].ts) /
-          1000,
-        0.04
-      );
-      const dyNorm =
-        ((upperFit.detrended[upperFit.detrended.length - 1] - upperFit.detrended[lookbackIdx]) *
-          polarity) /
-        scale;
-      const velPerSec = dyNorm / dtVel;
-      // If last ~0.5s of raw chest samples are practically static, treat hold target pressure as 0
-      const recentSlice = this.upperSamples.slice(-10);
-      let rMin = Infinity;
-      let rMax = -Infinity;
-      for (const s of recentSlice) {
-        if (s.value < rMin) rMin = s.value;
-        if (s.value > rMax) rMax = s.value;
-      }
-      const recentRawSpan = rMax - rMin;
-      rawTargetPressure = recentRawSpan < 1e-4 ? 0 : clamp(velPerSec * 0.95, -1, 1);
 
       // 2nd-difference respiratory steadiness score
       const det = upperFit.detrended;
@@ -855,6 +895,7 @@ export class BellowsProcessor {
       bellowsPressure: Number(this.bellowsPressure.toFixed(3)),
       bellowsDirection: this.bellowsDirection,
       diaphragmShare: this.diaphragmShare,
+      hasLowerTrace: this.lowerSamples.length >= 10,
       breathSteadiness: this.lastBreathSteadiness,
       breathRate: this.latestBreathRate,
       breathConfidence: this.latestBreathConfidence,

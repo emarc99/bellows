@@ -487,10 +487,8 @@ export class ConcertinaAudioEngine {
     this.bodyFormant?.gain.setTargetAtTime(1.5 + params.diaphragmShare * 5.2, now, 0.08);
 
     const reedAmplitude =
-      params.direction === "turnaround"
-        ? params.breathHold
-          ? 0.04
-          : 0
+      params.direction === "turnaround" || params.breathHold
+        ? 0
         : Math.pow(absP, 0.88) * 0.62;
 
     this.reedGain?.gain.setTargetAtTime(reedAmplitude, now, 0.035);
@@ -498,7 +496,11 @@ export class ConcertinaAudioEngine {
       ? reedAmplitude * (0.18 + params.diaphragmShare * 0.22)
       : 0;
     this.harmonyGain?.gain.setTargetAtTime(harmonyAmp, now, 0.045);
-    this.windGain?.gain.setTargetAtTime(absP * 0.035, now, 0.04);
+    this.windGain?.gain.setTargetAtTime(
+      params.direction === "turnaround" || params.breathHold ? 0 : absP * 0.035,
+      now,
+      0.04
+    );
 
     const droneAmp = params.droneActive ? Math.max(0.05, reedAmplitude * 0.36) : 0;
     this.droneGain?.gain.setTargetAtTime(droneAmp, now, 0.06);

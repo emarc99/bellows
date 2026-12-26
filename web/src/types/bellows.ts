@@ -35,6 +35,7 @@ export interface BellowsSignalFrame {
   bellowsPressure: number; // -1..1
   bellowsDirection: BellowsDirection;
   diaphragmShare: number; // 0..1
+  hasLowerTrace?: boolean;
   breathSteadiness: number; // 12..98
   breathRate: number | null;
   breathConfidence: number;

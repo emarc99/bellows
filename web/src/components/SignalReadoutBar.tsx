@@ -32,6 +32,7 @@ interface SignalReadoutBarProps {
   replayMeta: ReplayMetadata | null;
   replayProgressPct: number;
   isExportingWav: boolean;
+  blinkNotice?: { label: string; kind: "quick" | "hold" } | null;
   onChangeControlMode: (mode: ControlMode) => void;
   onToggleAutoBreathe: (val: boolean) => void;
   onManualBellowsForce: (dir: "draw" | "press" | "idle") => void;
@@ -60,6 +61,7 @@ export function SignalReadoutBar({
   replayMeta,
   replayProgressPct,
   isExportingWav,
+  blinkNotice,
   onChangeControlMode,
   onToggleAutoBreathe,
   onManualBellowsForce,
@@ -292,20 +294,34 @@ export function SignalReadoutBar({
 
       {/* Chest vs diaphragm balance */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between type-sm tabular text-[#98a9b8]">
-          <span>Chest {chestPct}%</span>
-          <span>Diaphragm {diaphragmPct}%</span>
-        </div>
-        <div className="h-2 rounded-full bg-[#0a121a] overflow-hidden flex">
-          <div
-            className="bg-[#5f7890] h-full transition-[width] duration-150 ease-out"
-            style={{ width: `${chestPct}%` }}
-          />
-          <div
-            className="bg-[#dba041] h-full transition-[width] duration-150 ease-out"
-            style={{ width: `${diaphragmPct}%` }}
-          />
-        </div>
+        {sourceMode === "webcam" && frame.hasLowerTrace === false ? (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between type-sm text-[#98a9b8]">
+              <span>Upper chest trace active</span>
+              <span className="text-[#dba041]">Lower ribcage out of frame</span>
+            </div>
+            <p className="text-xs text-[#98a9b8]/85">
+              Step back slightly to measure chest vs. diaphragm split.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between type-sm tabular text-[#98a9b8]">
+              <span>Chest {chestPct}%</span>
+              <span>Diaphragm {diaphragmPct}%</span>
+            </div>
+            <div className="h-2 rounded-full bg-[#0a121a] overflow-hidden flex">
+              <div
+                className="bg-[#5f7890] h-full transition-[width] duration-150 ease-out"
+                style={{ width: `${chestPct}%` }}
+              />
+              <div
+                className="bg-[#dba041] h-full transition-[width] duration-150 ease-out"
+                style={{ width: `${diaphragmPct}%` }}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {/* Connected segmented controls */}
@@ -390,9 +406,21 @@ export function SignalReadoutBar({
             <MicOff
               className={`w-4 h-4 shrink-0 ${frame.talking ? "text-[#eb684b]" : "text-[#98a9b8]"}`}
             />
-            <span>{frame.talking ? "Locked" : "Valve open"}</span>
+            <span>
+              {frame.talking
+                ? "Locked"
+                : frame.breathHold
+                  ? "Hold (silent)"
+                  : "Valve open"}
+            </span>
           </div>
-          <p className="text-[#98a9b8]">Steadiness {frame.breathSteadiness}%</p>
+          <p className="text-[#98a9b8]">
+            {blinkNotice
+              ? blinkNotice.label
+              : sourceMode === "webcam" && frame.ear !== null
+                ? `EAR ${frame.ear.toFixed(2)} · Hold 0.85s for drone`
+                : `Steadiness ${frame.breathSteadiness}%`}
+          </p>
         </div>
 
         <div className="space-y-0.5">

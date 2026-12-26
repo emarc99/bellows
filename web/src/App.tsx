@@ -77,6 +77,11 @@ export default function App() {
 
   const [scrollPreviewUrl, setScrollPreviewUrl] = useState<string | null>(null);
   const [isExportingWav, setIsExportingWav] = useState(false);
+  const [blinkNotice, setBlinkNotice] = useState<{
+    label: string;
+    kind: "quick" | "hold";
+  } | null>(null);
+  const blinkNoticeTimerRef = useRef<number | null>(null);
 
   // Live state refs read inside WebSocket callbacks and high-frequency audio loops
   const controlModeRef = useRef<ControlMode>(controlMode);
@@ -271,9 +276,28 @@ export default function App() {
           setBridgeStatus(msg as BridgeStatus);
         } else if (msg.type === "signal") {
           const sig = msg as BellowsSignalFrame;
-          // Toggle drone latch ONLY on intentional 1.1s long-blink hold (never involuntary quick blinks)
-          if (sig.blinkHold && !sig.talking && controlModeRef.current === "hands-free") {
+          // Toggle drone latch on intentional >=0.85s long-blink hold in BOTH modes
+          if (sig.blinkHold && !sig.talking) {
             manualDroneRef.current = !manualDroneRef.current;
+            setBlinkNotice({
+              kind: "hold",
+              label: manualDroneRef.current
+                ? "Long blink → Drone ON"
+                : "Long blink → Drone OFF",
+            });
+            if (blinkNoticeTimerRef.current !== null) {
+              window.clearTimeout(blinkNoticeTimerRef.current);
+            }
+            blinkNoticeTimerRef.current = window.setTimeout(() => setBlinkNotice(null), 2200);
+          } else if (sig.blinkPulse && !sig.talking) {
+            setBlinkNotice({
+              kind: "quick",
+              label: "Quick blink (ignored)",
+            });
+            if (blinkNoticeTimerRef.current !== null) {
+              window.clearTimeout(blinkNoticeTimerRef.current);
+            }
+            blinkNoticeTimerRef.current = window.setTimeout(() => setBlinkNotice(null), 1400);
           }
           const col =
             controlModeRef.current === "keys-plus-breath"
@@ -753,6 +777,7 @@ export default function App() {
               replayMeta={replayMeta}
               replayProgressPct={replayProgressPct}
               isExportingWav={isExportingWav}
+              blinkNotice={blinkNotice}
               onChangeControlMode={(nextMode) => {
                 controlModeRef.current = nextMode;
                 setControlMode(nextMode);

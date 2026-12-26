@@ -112,6 +112,29 @@ test("bisonoric bellows transitions cleanly between draw, turnaround, and press 
   assert.ok(Math.min(...pressures) < -0.35);
 });
 
+test("flat breath-hold after falling exhale decays to silent turnaround without fake OLS draw", () => {
+  const proc = new BellowsProcessor();
+  // 2.5s of strong falling exhale, followed by 3.0s of flat breath-hold with realistic sensor jitter
+  for (let i = 0; i < 50; i += 1) {
+    const ts = i * 50;
+    const val = 5.0 - i * 0.08; // -1.6 raw/s exhale
+    proc.process({ breathing: { upperTrace: [{ value: val }] } }, ts);
+  }
+  let holdOut = null;
+  const holdDirections = [];
+  for (let i = 0; i < 60; i += 1) {
+    const ts = 2500 + i * 50;
+    const jitter = (i % 2 === 0 ? 1 : -1) * 0.05;
+    holdOut = proc.process({ breathing: { upperTrace: [{ value: 1.0 + jitter }] } }, ts);
+    if (i >= 20) {
+      holdDirections.push(holdOut.bellowsDirection);
+    }
+  }
+  assert.ok(holdDirections.every((d) => d === "turnaround"));
+  assert.equal(holdOut.breathHold, true);
+  assert.ok(Math.abs(holdOut.bellowsPressure) < 0.05);
+});
+
 test("direction hysteresis prevents chattering inside deadband", () => {
   const proc = new BellowsProcessor();
   proc.bellowsDirection = "draw";
