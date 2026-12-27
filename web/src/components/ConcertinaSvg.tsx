@@ -4,6 +4,7 @@ import {
   getActiveNoteForColumn,
   type BellowsDirection,
 } from "../audio/concertina-synth";
+import type { ControlMode } from "../types/bellows";
 
 interface ConcertinaSvgProps {
   bellowsPosition: number;
@@ -12,7 +13,9 @@ interface ConcertinaSvgProps {
   reedColumn: number;
   droneActive: boolean;
   richChord: boolean;
-  talking: boolean;
+  controlMode: ControlMode;
+  isEtudeAutoStepping?: boolean;
+  etudeProgressLabel?: string | null;
   gazeScalar?: number;
   neutralGaze?: number;
   showGazeNeedle?: boolean;
@@ -29,7 +32,9 @@ export function ConcertinaSvg({
   reedColumn,
   droneActive,
   richChord,
-  talking,
+  controlMode,
+  isEtudeAutoStepping = false,
+  etudeProgressLabel = null,
   gazeScalar = 0.5,
   neutralGaze = 0.5,
   showGazeNeedle = false,
@@ -50,9 +55,8 @@ export function ConcertinaSvg({
   const pleatWidth = (halfSpan * 2) / pleatCount;
 
   const colTiltDeg = (reedColumn - 2) * 2.1;
-  const chamberColor = talking
-    ? "#98a9b8"
-    : bellowsDirection === "draw"
+  const chamberColor =
+    bellowsDirection === "draw"
       ? "#2ec4a6"
       : bellowsDirection === "press"
         ? "#eb684b"
@@ -61,9 +65,8 @@ export function ConcertinaSvg({
   const leftPlateX = centerX - halfSpan - 64;
   const rightPlateX = centerX + halfSpan;
 
-  const statusText = talking
-    ? "Valve locked (speaking)"
-    : bellowsDirection === "draw"
+  const statusText =
+    bellowsDirection === "draw"
       ? `Drawing air · ${activeNote?.note ?? ""}`
       : bellowsDirection === "press"
         ? `Pressing air · ${activeNote?.note ?? ""}`
@@ -132,7 +135,7 @@ export function ConcertinaSvg({
               <stop
                 offset="0%"
                 stopColor={chamberColor}
-                stopOpacity={talking ? 0.08 : 0.16 + absP * 0.28}
+                stopOpacity={0.16 + absP * 0.28}
               />
               <stop offset="100%" stopColor={chamberColor} stopOpacity="0" />
             </radialGradient>
@@ -362,56 +365,77 @@ export function ConcertinaSvg({
         </div>
       )}
 
-      {/* 5 reed column buttons + drone valve in one unified segmented row */}
-      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2" role="group" aria-label="Reed columns and drone valve">
-        {REED_COLUMNS.map((col, idx) => {
-          const active = idx === reedColumn;
-          const activeStyle =
-            active && bellowsDirection === "draw"
-              ? "border-[#2ec4a6] bg-[#2ec4a6]/12"
-              : active && bellowsDirection === "press"
-                ? "border-[#eb684b] bg-[#eb684b]/12"
-                : active
-                  ? "border-[#dba041] bg-[#dba041]/14"
-                  : "border-[#22364a] bg-[#13212f] hover:border-[#35516d] hover:bg-[#18293a]";
+      {/* Explicit 1-line button ownership caption + 5 reed column buttons + drone valve */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 type-sm tabular">
+          {isEtudeAutoStepping ? (
+            <span className="text-[#dba041] font-medium">
+              Buttons auto-stepped by 30s Etude{etudeProgressLabel ? ` (${etudeProgressLabel})` : ""} · You control breath &amp; blink drone
+            </span>
+          ) : controlMode === "gaze-lab" ? (
+            <span className="text-[#dba041] font-medium">
+              Gaze (lab) active · Looking left or right switches buttons I to V
+            </span>
+          ) : (
+            <span className="text-[#98a9b8]">
+              Manual button: <strong className="text-[#f1f4f6]">{REED_COLUMNS[reedColumn]?.roman} · {REED_COLUMNS[reedColumn]?.label}</strong> (click or press keys 1 to 5)
+            </span>
+          )}
+          <span className="text-[#98a9b8]">
+            Drone: close eyes ~1s &amp; reopen, or press Space
+          </span>
+        </div>
 
-          return (
-            <button
-              key={col.roman}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onSelectColumn(idx)}
-              className={`rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 ease-out cursor-pointer ${activeStyle}`}
-            >
-              <div className="type-sm font-semibold text-[#f1f4f6] tabular">
-                {col.roman} · {col.label}
-              </div>
-              <div className="mt-1 flex items-center justify-between gap-1 type-sm tabular">
-                <span className="text-[#2ec4a6]">↓ {col.drawNote}</span>
-                <span className="text-[#eb684b]">↑ {col.pressNote}</span>
-              </div>
-            </button>
-          );
-        })}
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-2" role="group" aria-label="Reed columns and drone valve">
+          {REED_COLUMNS.map((col, idx) => {
+            const active = idx === reedColumn;
+            const activeStyle =
+              active && bellowsDirection === "draw"
+                ? "border-[#2ec4a6] bg-[#2ec4a6]/12"
+                : active && bellowsDirection === "press"
+                  ? "border-[#eb684b] bg-[#eb684b]/12"
+                  : active
+                    ? "border-[#dba041] bg-[#dba041]/14"
+                    : "border-[#22364a] bg-[#13212f] hover:border-[#35516d] hover:bg-[#18293a]";
 
-        <button
-          type="button"
-          aria-pressed={droneActive}
-          onClick={onToggleDrone}
-          className={`rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 ease-out cursor-pointer ${
-            droneActive
-              ? "border-[#dba041] bg-[#dba041]/18"
-              : "border-[#22364a] bg-[#13212f] hover:border-[#35516d] hover:bg-[#18293a]"
-          }`}
-        >
-          <div className="type-sm font-semibold text-[#f1f4f6]">Drone valve</div>
-          <div
-            className="mt-1 type-sm tabular"
-            style={{ color: droneActive ? "#dba041" : "#98a9b8" }}
+            return (
+              <button
+                key={col.roman}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onSelectColumn(idx)}
+                className={`rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 ease-out cursor-pointer ${activeStyle}`}
+              >
+                <div className="type-sm font-semibold text-[#f1f4f6] tabular">
+                  {col.roman} · {col.label}
+                </div>
+                <div className="mt-1 flex items-center justify-between gap-1 type-sm tabular">
+                  <span className="text-[#2ec4a6]">↓ {col.drawNote}</span>
+                  <span className="text-[#eb684b]">↑ {col.pressNote}</span>
+                </div>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            aria-pressed={droneActive}
+            onClick={onToggleDrone}
+            className={`rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 ease-out cursor-pointer ${
+              droneActive
+                ? "border-[#dba041] bg-[#dba041]/18"
+                : "border-[#22364a] bg-[#13212f] hover:border-[#35516d] hover:bg-[#18293a]"
+            }`}
           >
-            {droneActive ? "On · D3 + A3" : "Off · Space"}
-          </div>
-        </button>
+            <div className="type-sm font-semibold text-[#f1f4f6]">Drone valve</div>
+            <div
+              className="mt-1 type-sm tabular"
+              style={{ color: droneActive ? "#dba041" : "#98a9b8" }}
+            >
+              {droneActive ? "On · D3 + A3" : "Off · 1s blink"}
+            </div>
+          </button>
+        </div>
       </div>
     </section>
   );

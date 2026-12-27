@@ -13,12 +13,17 @@ interface PerforatedRollProps {
   scoreElapsedSec: number;
   sessionClockSec: number;
   isGuidedActive: boolean;
+  etudeRunState: "idle" | "running" | "complete";
+  etudeFinalMetrics: SessionSummaryMetrics | null;
+  canControlEtudeRun: boolean;
   showPhraseScore: boolean;
   samples: readonly ScrollSample[];
   metrics: SessionSummaryMetrics;
   activeColumn: number;
   activeDirection: BellowsDirection;
   onSelectScore: (scoreId: string) => void;
+  onStartEtudeRun: () => void;
+  onStopEtudeRun: () => void;
   onTogglePhraseScore: (val: boolean) => void;
 }
 
@@ -27,12 +32,17 @@ export function PerforatedRoll({
   scoreElapsedSec,
   sessionClockSec,
   isGuidedActive,
+  etudeRunState,
+  etudeFinalMetrics,
+  canControlEtudeRun,
   showPhraseScore,
   samples,
   metrics,
   activeColumn,
   activeDirection,
   onSelectScore,
+  onStartEtudeRun,
+  onStopEtudeRun,
   onTogglePhraseScore,
 }: PerforatedRollProps) {
   const ribbonHeight = 160;
@@ -45,24 +55,60 @@ export function PerforatedRoll({
   const totalCycleSec = slots.reduce((sum, s) => sum + s.durationSec, 0) || 1;
   const slotInfo = getSlotAtTime(selectedScore, scoreElapsedSec);
   const currentSlot = slotInfo?.slot ?? null;
+  const currentSlotIndex = currentSlot ? slots.findIndex((s) => s.id === currentSlot.id) : -1;
   const loopCursorSec = slotInfo?.loopCursorSec ?? 0;
   const slotRemainingSec = slotInfo?.remainingSec ?? 0;
   const targetCol = currentSlot ? REED_COLUMNS[currentSlot.column] : null;
+  const runElapsedClamped = Math.min(totalCycleSec, Math.max(0, scoreElapsedSec));
+  const summaryMetrics = etudeRunState === "complete" && etudeFinalMetrics ? etudeFinalMetrics : metrics;
 
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="type-heading text-[#f1f4f6]">Phrase and breath roll</h2>
 
-        <label className="inline-flex items-center gap-2 type-sm text-[#98a9b8] cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={showPhraseScore}
-            onChange={(e) => onTogglePhraseScore(e.target.checked)}
-            className="h-4 w-4 accent-[#2ec4a6] cursor-pointer"
-          />
-          <span>Show coherence metrics</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          {canControlEtudeRun && !selectedScore.isFreeBench && (
+            etudeRunState === "running" ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onStartEtudeRun}
+                  className="rounded-lg border border-[#dba041] bg-[#dba041]/14 px-3 py-1.5 type-sm font-semibold text-[#dba041] hover:bg-[#dba041]/24 transition-[background-color] duration-150 ease-out cursor-pointer tabular"
+                >
+                  Restart {Math.round(totalCycleSec)}s run
+                </button>
+                <button
+                  type="button"
+                  onClick={onStopEtudeRun}
+                  className="rounded-lg border border-[#22364a] bg-[#13212f] px-3 py-1.5 type-sm text-[#98a9b8] hover:text-[#f1f4f6] cursor-pointer"
+                >
+                  Free play
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onStartEtudeRun}
+                className="rounded-lg bg-[#dba041] px-3.5 py-1.5 type-sm font-semibold text-[#0d161f] hover:bg-[#e7b25a] transition-[background-color] duration-150 ease-out cursor-pointer tabular"
+              >
+                {etudeRunState === "complete"
+                  ? `Play ${Math.round(totalCycleSec)}s Etude again`
+                  : `Start ${Math.round(totalCycleSec)}s Zero-Hand Etude`}
+              </button>
+            )
+          )}
+
+          <label className="inline-flex items-center gap-2 type-sm text-[#98a9b8] cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showPhraseScore}
+              onChange={(e) => onTogglePhraseScore(e.target.checked)}
+              className="h-4 w-4 accent-[#2ec4a6] cursor-pointer"
+            />
+            <span>Show coherence metrics</span>
+          </label>
+        </div>
       </div>
 
       {/* Connected segmented tab bar (or locked Duet banner when playing against recorded sitting) */}
@@ -113,41 +159,87 @@ export function PerforatedRoll({
         </p>
       </div>
 
-      {/* Active phrase prompt line */}
-      {!selectedScore.isFreeBench && currentSlot && targetCol ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-b border-[#22364a] py-2.5 type-sm tabular">
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="font-semibold"
-              style={{
-                color:
-                  currentSlot.direction === "draw"
-                    ? "#2ec4a6"
-                    : currentSlot.direction === "press"
-                      ? "#eb684b"
-                      : "#dba041",
-              }}
-            >
-              {currentSlot.direction === "draw"
-                ? "Inhale (draw)"
-                : currentSlot.direction === "press"
-                  ? "Exhale (press)"
-                  : "Hold breath still (silent rest)"}
-            </span>
-            <span className="text-[#98a9b8]">·</span>
-            <span className="text-[#f1f4f6] font-medium">
-              {currentSlot.label}: Column {targetCol.roman} ({targetCol.label})
-              {currentSlot.direction === "hold"
-                ? " · Silence reeds"
-                : ` · ${currentSlot.direction === "draw" ? targetCol.drawNote : targetCol.pressNote}`}
-            </span>
-            {currentSlot.recommendDrone && (
-              <span className="text-[#dba041]">· Add fifth drone</span>
-            )}
+      {/* Active phrase prompt line or idle / completed Etude banner */}
+      {!selectedScore.isFreeBench && etudeRunState === "complete" ? (
+        <div className="rounded-lg border border-[#2ec4a6]/55 bg-[#13212f] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3 type-sm tabular">
+          <div className="space-y-0.5">
+            <div className="font-semibold text-[#f1f4f6]">
+              {selectedScore.title} complete ({Math.round(totalCycleSec)}s · {slots.length} bars)
+            </div>
+            <div className="text-[#98a9b8]">
+              Etude score{" "}
+              <strong className="text-[#2ec4a6]">{summaryMetrics.phraseMatchPct ?? 0}%</strong>
+              {summaryMetrics.silentHoldPct !== null && (
+                <>
+                  {" "}
+                  · Rest silence{" "}
+                  <strong className="text-[#dba041]">{summaryMetrics.silentHoldPct}%</strong>
+                </>
+              )}{" "}
+              · Wrong reeds <strong className="text-[#f1f4f6]">{summaryMetrics.wrongReedCount}</strong>{" "}
+              · Hold leaks <strong className="text-[#f1f4f6]">{summaryMetrics.holdLeakCount}</strong>
+            </div>
           </div>
-          <span className="text-[#98a9b8]">
-            {isGuidedActive ? `${slotRemainingSec.toFixed(1)}s left` : "Ready"}
+          <button
+            type="button"
+            onClick={onStartEtudeRun}
+            className="rounded-lg bg-[#dba041] px-3 py-1.5 font-semibold text-[#0d161f] hover:bg-[#e7b25a] cursor-pointer"
+          >
+            Play again
+          </button>
+        </div>
+      ) : !selectedScore.isFreeBench && !isGuidedActive ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-b border-[#22364a] py-2.5 type-sm text-[#98a9b8]">
+          <span>
+            Free-play warm-up active on steady button. Test inhale, exhale, breath-hold silence, and ~1s blink drone, then click{" "}
+            <strong className="text-[#dba041]">Start {Math.round(totalCycleSec)}s Zero-Hand Etude</strong>.
           </span>
+        </div>
+      ) : !selectedScore.isFreeBench && currentSlot && targetCol ? (
+        <div className="space-y-2 border-t border-b border-[#22364a] py-2.5 type-sm tabular">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className="font-semibold"
+                style={{
+                  color:
+                    currentSlot.direction === "draw"
+                      ? "#2ec4a6"
+                      : currentSlot.direction === "press"
+                        ? "#eb684b"
+                        : "#dba041",
+                }}
+              >
+                {currentSlot.direction === "draw"
+                  ? "Inhale (draw)"
+                  : currentSlot.direction === "press"
+                    ? "Exhale (press)"
+                    : "Hold breath still (silent rest)"}
+              </span>
+              <span className="text-[#98a9b8]">·</span>
+              <span className="text-[#f1f4f6] font-medium">
+                Bar {currentSlotIndex + 1}/{slots.length} ({currentSlot.label}): Column{" "}
+                {targetCol.roman} ({targetCol.label})
+                {currentSlot.direction === "hold"
+                  ? " · Silence reeds"
+                  : ` · ${currentSlot.direction === "draw" ? targetCol.drawNote : targetCol.pressNote}`}
+              </span>
+            </div>
+            <span className="text-[#f1f4f6] font-medium">
+              {slotRemainingSec.toFixed(1)}s bar · {runElapsedClamped.toFixed(1)}s /{" "}
+              {totalCycleSec.toFixed(0)}s
+            </span>
+          </div>
+          {canControlEtudeRun && (
+            <div className="h-1.5 rounded-full bg-[#0a121a] overflow-hidden">
+              <div
+                className="h-full bg-[#dba041] transition-[width] duration-100 ease-linear"
+                style={{
+                  width: `${Math.min(100, (runElapsedClamped / totalCycleSec) * 100)}%`,
+                }}
+              />
+            </div>
+          )}
         </div>
       ) : (
         <div className="border-t border-b border-[#22364a] py-2.5 type-sm text-[#98a9b8]">
@@ -335,31 +427,31 @@ export function PerforatedRoll({
       {showPhraseScore && (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 type-sm tabular text-[#98a9b8]">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            {metrics.phraseMatchPct !== null && (
+            {summaryMetrics.phraseMatchPct !== null && (
               <span>
-                Etude score <strong className="text-[#2ec4a6]">{metrics.phraseMatchPct}%</strong>
+                Etude score{" "}
+                <strong className="text-[#2ec4a6]">{summaryMetrics.phraseMatchPct}%</strong>
               </span>
             )}
-            {metrics.silentHoldPct !== null && (
+            {summaryMetrics.silentHoldPct !== null && (
               <span>
-                Rest silence <strong className="text-[#dba041]">{metrics.silentHoldPct}%</strong>
+                Rest silence{" "}
+                <strong className="text-[#dba041]">{summaryMetrics.silentHoldPct}%</strong>
               </span>
             )}
             <span>
-              Wrong reeds <strong className="text-[#f1f4f6]">{metrics.wrongReedCount}</strong>
+              Wrong reeds <strong className="text-[#f1f4f6]">{summaryMetrics.wrongReedCount}</strong>
             </span>
             <span>
-              Hold leaks <strong className="text-[#f1f4f6]">{metrics.holdLeakCount}</strong>
+              Hold leaks <strong className="text-[#f1f4f6]">{summaryMetrics.holdLeakCount}</strong>
             </span>
             <span>
-              Turnarounds <strong className="text-[#f1f4f6]">{metrics.cleanTurnarounds}</strong>
-            </span>
-            <span>
-              Speech locks <strong className="text-[#f1f4f6]">{metrics.speechLockFrames}</strong>
+              Turnarounds{" "}
+              <strong className="text-[#f1f4f6]">{summaryMetrics.cleanTurnarounds}</strong>
             </span>
           </div>
-          {metrics.badges.length > 0 && (
-            <span className="text-[#dba041]">{metrics.badges.join(" · ")}</span>
+          {summaryMetrics.badges.length > 0 && (
+            <span className="text-[#dba041]">{summaryMetrics.badges.join(" · ")}</span>
           )}
         </div>
       )}

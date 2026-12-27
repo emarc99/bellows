@@ -65,6 +65,7 @@ export interface ReplayMetadata {
 
 export interface BridgeStatus {
   state: "idle" | "starting" | "running" | "stopping" | "error";
+  fps?: number;
   cameras: CameraInfo[];
   apiKeyConfigured: boolean;
   sdkAvailable: boolean;

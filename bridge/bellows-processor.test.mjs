@@ -653,3 +653,46 @@ test("high-EAR blink calibration bridges brief 100ms pops and fires blinkHold at
   assert.equal(holdFired, true);
   assert.equal(pulseFired, false);
 });
+
+test("relative pre-dip + reopen-rebound catches subtle 960x540 closed-eye holds while ignoring downward gaze shifts", () => {
+  const proc = new BellowsProcessor();
+  // Calibrated wide-eyed at 0.302 (static threshold 0.242), then user looks down at screen (open EAR ~0.276)
+  proc.setCalibration({ neutralGaze: 0.54, baselineEar: 0.302, baselineMar: 0 });
+  for (let i = 0; i < 20; i += 1) {
+    const out = proc.process(
+      { rawScalars: { faceDetected: true, gazeRaw: 0.54, earRaw: 0.276, marRaw: 0.01 } },
+      i * 50
+    );
+    assert.equal(out.blinkHold, false);
+  }
+
+  // User closes eyes for ~900ms: EAR dips to 0.250 (above static 0.242, -0.026 below local 0.276) + 1 dropped face frame, then reopens to 0.274
+  let holdOnReopen = false;
+  for (let ms = 1000; ms <= 1850; ms += 50) {
+    const dropped = ms === 1400;
+    const out = proc.process(
+      dropped
+        ? { rawScalars: { faceDetected: false } }
+        : { rawScalars: { faceDetected: true, gazeRaw: 0.54, earRaw: 0.25, marRaw: 0.01 } },
+      ms
+    );
+    if (out.blinkHold) holdOnReopen = true;
+  }
+  const reopenOut = proc.process(
+    { rawScalars: { faceDetected: true, gazeRaw: 0.54, earRaw: 0.274, marRaw: 0.01 } },
+    1920
+  );
+  if (reopenOut.blinkHold) holdOnReopen = true;
+  assert.equal(holdOnReopen, true);
+
+  // Looking further down at EAR 0.252 for >3.0s without rebounding adapts baseline and NEVER false-fires blinkHold
+  let falseHold = false;
+  for (let ms = 2200; ms <= 5600; ms += 50) {
+    const out = proc.process(
+      { rawScalars: { faceDetected: true, gazeRaw: 0.54, earRaw: 0.252, marRaw: 0.01 } },
+      ms
+    );
+    if (out.blinkHold) falseHold = true;
+  }
+  assert.equal(falseHold, false);
+});

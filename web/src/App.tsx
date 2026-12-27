@@ -18,6 +18,7 @@ import {
   getSlotAtTime,
   type ConcertinaScore,
   type ScrollSample,
+  type SessionSummaryMetrics,
 } from "./data/scores";
 import type {
   BellowsSignalFrame,
@@ -75,6 +76,8 @@ export default function App() {
   const [frame, setFrame] = useState<BellowsSignalFrame>(NEUTRAL_FRAME);
   const [bridgeStatus, setBridgeStatus] = useState<BridgeStatus | null>(null);
   const [samples, setSamples] = useState<ScrollSample[]>([]);
+  const [etudeRunState, setEtudeRunState] = useState<"idle" | "running" | "complete">("idle");
+  const [etudeFinalMetrics, setEtudeFinalMetrics] = useState<SessionSummaryMetrics | null>(null);
   const [scoreElapsedSec, setScoreElapsedSec] = useState(0);
   const [sessionClockSec, setSessionClockSec] = useState(0);
   const [replayProgressPct, setReplayProgressPct] = useState(0);
@@ -94,6 +97,9 @@ export default function App() {
   const richChordRef = useRef<boolean>(richChord);
   const selectedScoreRef = useRef(CONCERTINA_SCORES[0]);
   const scoreElapsedRef = useRef<number>(0);
+  const etudeRunStateRef = useRef<"idle" | "running" | "complete">("idle");
+  const etudeRunStartMsRef = useRef<number>(Date.now());
+  const samplesRef = useRef<ScrollSample[]>([]);
 
   const audioRef = useRef<ConcertinaAudioEngine | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -144,14 +150,18 @@ export default function App() {
   }
 
   function resolveColumnForMode(sigColumn: number, elapsedSec: number): number {
-    if (controlModeRef.current === "keys-plus-breath") {
-      return manualColumnRef.current;
-    }
     if (controlModeRef.current === "gaze-lab") {
       return sigColumn;
     }
-    const slotInfo = getSlotAtTime(selectedScoreRef.current, elapsedSec);
-    return slotInfo ? slotInfo.slot.column : manualColumnRef.current;
+    if (
+      controlModeRef.current === "zero-hand-etude" &&
+      etudeRunStateRef.current === "running" &&
+      !selectedScoreRef.current.isFreeBench
+    ) {
+      const slotInfo = getSlotAtTime(selectedScoreRef.current, elapsedSec);
+      return slotInfo ? slotInfo.slot.column : manualColumnRef.current;
+    }
+    return manualColumnRef.current;
   }
 
   function applyLiveFrame(next: BellowsSignalFrame, forceCol?: number, forceDrone?: boolean) {
@@ -195,7 +205,11 @@ export default function App() {
     if (nowMs - lastSamplePushMsRef.current >= 220) {
       lastSamplePushMsRef.current = nowMs;
       const activeNote = getActiveNoteForColumn(effCol, merged.bellowsDirection);
-      const activeSlotInfo = getSlotAtTime(selectedScoreRef.current, scoreElapsedRef.current);
+      const isScoringRun =
+        etudeRunStateRef.current === "running" && !selectedScoreRef.current.isFreeBench;
+      const activeSlotInfo = isScoringRun
+        ? getSlotAtTime(selectedScoreRef.current, scoreElapsedRef.current)
+        : null;
       const evalRes = activeSlotInfo
         ? evaluateEtudeSlot(
             activeSlotInfo.slot,
@@ -206,24 +220,24 @@ export default function App() {
           )
         : null;
 
-      setSamples((prev) => [
-        ...prev.slice(-260),
-        {
-          tSec: clockSec,
-          scoreSec: Number(scoreElapsedRef.current.toFixed(2)),
-          pressure: merged.bellowsPressure,
-          direction: merged.bellowsDirection,
-          column: effCol,
-          note: activeNote?.note ?? null,
-          diaphragmShare: merged.diaphragmShare,
-          breathSteadiness: merged.breathSteadiness,
-          phraseMatched: evalRes ? evalRes.matched : null,
-          etudeOutcome: evalRes ? evalRes.outcome : null,
-          talking: merged.talking,
-          droneActive: effDrone,
-          pulseRate: merged.pulseRate,
-        },
-      ]);
+      const sampleRow: ScrollSample = {
+        tSec: clockSec,
+        scoreSec: Number(scoreElapsedRef.current.toFixed(2)),
+        pressure: merged.bellowsPressure,
+        direction: merged.bellowsDirection,
+        column: effCol,
+        note: activeNote?.note ?? null,
+        diaphragmShare: merged.diaphragmShare,
+        breathSteadiness: merged.breathSteadiness,
+        phraseMatched: evalRes ? evalRes.matched : null,
+        etudeOutcome: evalRes ? evalRes.outcome : null,
+        talking: merged.talking,
+        droneActive: effDrone,
+        pulseRate: merged.pulseRate,
+      };
+      const nextSamples = [...samplesRef.current.slice(-260), sampleRow];
+      samplesRef.current = nextSamples;
+      setSamples(nextSamples);
     }
   }
 
@@ -240,21 +254,52 @@ export default function App() {
     audioRef.current?.silence();
   }
 
-  function resetSessionCounters() {
-    sessionStartMsRef.current = Date.now();
+  function resetSessionCounters(initialRunState: "idle" | "running" = "running") {
+    const now = Date.now();
+    sessionStartMsRef.current = now;
+    etudeRunStartMsRef.current = now;
     lastSamplePushMsRef.current = 0;
     perfFramesRef.current = [];
     dragStateRef.current.active = false;
     scoreElapsedRef.current = 0;
+    samplesRef.current = [];
+    etudeRunStateRef.current = initialRunState;
+    setEtudeRunState(initialRunState);
+    setEtudeFinalMetrics(null);
     setSamples([]);
     setScoreElapsedSec(0);
     setSessionClockSec(0);
     setReplayProgressPct(0);
   }
 
+  function startEtudeRun() {
+    const now = Date.now();
+    etudeRunStartMsRef.current = now;
+    scoreElapsedRef.current = 0;
+    samplesRef.current = [];
+    etudeRunStateRef.current = "running";
+    controlModeRef.current = "zero-hand-etude";
+    setControlMode("zero-hand-etude");
+    setEtudeFinalMetrics(null);
+    setSamples([]);
+    setScoreElapsedSec(0);
+    setEtudeRunState("running");
+    getAudioEngine()
+      .unlock()
+      .then(() => getAudioEngine().triggerKeyClick(mutedRef.current));
+  }
+
+  function stopEtudeRun() {
+    etudeRunStateRef.current = "idle";
+    manualColumnRef.current = 2;
+    controlModeRef.current = "keys-plus-breath";
+    setControlMode("keys-plus-breath");
+    setEtudeRunState("idle");
+  }
+
   async function enterPractice() {
     teardownSource();
-    resetSessionCounters();
+    resetSessionCounters("running");
     await getAudioEngine().unlock();
     manualColumnRef.current = 2;
     manualDroneRef.current = false;
@@ -266,7 +311,7 @@ export default function App() {
 
   async function enterDuet() {
     teardownSource();
-    resetSessionCounters();
+    resetSessionCounters("running");
     await getAudioEngine().unlock();
     manualColumnRef.current = 2;
     manualDroneRef.current = false;
@@ -277,7 +322,7 @@ export default function App() {
 
   async function enterReplay() {
     teardownSource();
-    resetSessionCounters();
+    resetSessionCounters("running");
     await getAudioEngine().unlock();
     manualColumnRef.current = 2;
     manualDroneRef.current = false;
@@ -289,10 +334,14 @@ export default function App() {
   async function enterWebcam() {
     if (!cameraConsent) return;
     teardownSource();
-    resetSessionCounters();
+    // Start Live Webcam in steady free-play on Column III (Mast) so buttons never jump unexpectedly
+    // before the player clicks "Start 30s Zero-Hand Etude"
+    resetSessionCounters("idle");
     await getAudioEngine().unlock();
-    controlModeRef.current = "zero-hand-etude";
-    setControlMode("zero-hand-etude");
+    manualColumnRef.current = 2;
+    manualDroneRef.current = false;
+    controlModeRef.current = "keys-plus-breath";
+    setControlMode("keys-plus-breath");
     setSourceMode("webcam");
 
     const wsProto = window.location.protocol === "https:" ? "wss" : "ws";
@@ -318,20 +367,21 @@ export default function App() {
           setBridgeStatus(msg as BridgeStatus);
         } else if (msg.type === "signal") {
           const sig = msg as BellowsSignalFrame;
-          // Toggle drone latch on intentional >=0.85s long-blink hold in BOTH modes
-          if (sig.blinkHold && !sig.talking) {
+          // Toggle drone latch on intentional ~1s eye-close-and-reopen with audible brass stop click
+          if (sig.blinkHold) {
             manualDroneRef.current = !manualDroneRef.current;
+            getAudioEngine().triggerKeyClick(mutedRef.current);
             setBlinkNotice({
               kind: "hold",
               label: manualDroneRef.current
-                ? "Long blink: Drone on"
+                ? "Long blink: Drone on (D3 + A3)"
                 : "Long blink: Drone off",
             });
             if (blinkNoticeTimerRef.current !== null) {
               window.clearTimeout(blinkNoticeTimerRef.current);
             }
-            blinkNoticeTimerRef.current = window.setTimeout(() => setBlinkNotice(null), 2200);
-          } else if (sig.blinkPulse && !sig.talking) {
+            blinkNoticeTimerRef.current = window.setTimeout(() => setBlinkNotice(null), 2600);
+          } else if (sig.blinkPulse) {
             setBlinkNotice({
               kind: "quick",
               label: "Quick blink (ignored)",
@@ -341,13 +391,13 @@ export default function App() {
             }
             blinkNoticeTimerRef.current = window.setTimeout(() => setBlinkNotice(null), 1400);
           }
-          const tNow = (Date.now() - sessionStartMsRef.current) / 1000;
-          scoreElapsedRef.current = tNow;
-          const col = resolveColumnForMode(sig.reedColumn, tNow);
-          const drone =
-            controlModeRef.current === "keys-plus-breath"
-              ? manualDroneRef.current
-              : sig.mouthCouplerActive || manualDroneRef.current;
+          const tRun =
+            etudeRunStateRef.current === "running"
+              ? (Date.now() - etudeRunStartMsRef.current) / 1000
+              : 0;
+          scoreElapsedRef.current = tRun;
+          const col = resolveColumnForMode(sig.reedColumn, tRun);
+          const drone = sig.mouthCouplerActive || manualDroneRef.current;
           applyLiveFrame(sig, col, drone);
         }
       } catch {
@@ -356,14 +406,30 @@ export default function App() {
     };
   }
 
-  // Live Webcam Guided Phrase Scroll Clock (10Hz)
+  // Live Webcam Guided Phrase Scroll Clock (10Hz) with crisp 30s completion lock
   useEffect(() => {
     if (sourceMode !== "webcam") return;
     const timer = setInterval(() => {
-      const tSec = (Date.now() - sessionStartMsRef.current) / 1000;
-      scoreElapsedRef.current = tSec;
-      setScoreElapsedSec(tSec);
-      setSessionClockSec(tSec);
+      const clockSec = (Date.now() - sessionStartMsRef.current) / 1000;
+      setSessionClockSec(clockSec);
+      if (etudeRunStateRef.current === "running") {
+        const runSec = (Date.now() - etudeRunStartMsRef.current) / 1000;
+        const totalSec = selectedScoreRef.current.slots.reduce((s, x) => s + x.durationSec, 0);
+        if (!selectedScoreRef.current.isFreeBench && totalSec > 0 && runSec >= totalSec) {
+          scoreElapsedRef.current = totalSec;
+          setScoreElapsedSec(totalSec);
+          setEtudeFinalMetrics(computeSessionMetrics(samplesRef.current));
+          etudeRunStateRef.current = "complete";
+          setEtudeRunState("complete");
+          manualColumnRef.current = 2;
+          controlModeRef.current = "keys-plus-breath";
+          setControlMode("keys-plus-breath");
+          getAudioEngine().triggerKeyClick(mutedRef.current);
+        } else {
+          scoreElapsedRef.current = runSec;
+          setScoreElapsedSec(runSec);
+        }
+      }
     }, 100);
     return () => clearInterval(timer);
   }, [sourceMode]);
@@ -377,7 +443,10 @@ export default function App() {
       const now = Date.now();
       const dt = Math.min(0.1, (now - lastTs) / 1000);
       lastTs = now;
-      const tSec = (now - sessionStartMsRef.current) / 1000;
+      const tSec =
+        etudeRunStateRef.current === "running"
+          ? (now - etudeRunStartMsRef.current) / 1000
+          : 0;
       scoreElapsedRef.current = tSec;
       setScoreElapsedSec(tSec);
 
@@ -392,7 +461,8 @@ export default function App() {
         pressure = -0.72;
         bellowsPos = Math.max(0.05, bellowsPos - dt * 0.28);
       } else if (autoBreathe) {
-        const slotInfo = getSlotAtTime(selectedScore, tSec);
+        const slotInfo =
+          etudeRunStateRef.current === "running" ? getSlotAtTime(selectedScore, tSec) : null;
         if (slotInfo) {
           if (slotInfo.slot.direction === "hold") {
             pressure = 0;
@@ -775,7 +845,23 @@ export default function App() {
               reedColumn={frame.reedColumn}
               droneActive={frame.mouthCouplerActive}
               richChord={richChord}
-              talking={frame.talking}
+              controlMode={controlMode}
+              isEtudeAutoStepping={
+                controlMode === "zero-hand-etude" &&
+                etudeRunState === "running" &&
+                !selectedScore.isFreeBench
+              }
+              etudeProgressLabel={
+                etudeRunState === "running" && !selectedScore.isFreeBench
+                  ? (() => {
+                      const info = getSlotAtTime(selectedScore, scoreElapsedSec);
+                      const idx = info
+                        ? selectedScore.slots.findIndex((s) => s.id === info.slot.id)
+                        : -1;
+                      return idx >= 0 ? `Bar ${idx + 1}/${selectedScore.slots.length}` : null;
+                    })()
+                  : null
+              }
               gazeScalar={frame.gazeScalar}
               neutralGaze={
                 frame.calibration?.neutralGaze ?? bridgeStatus?.calibration?.neutralGaze ?? 0.5
@@ -802,13 +888,31 @@ export default function App() {
               selectedScore={selectedScore}
               scoreElapsedSec={scoreElapsedSec}
               sessionClockSec={sessionClockSec}
-              isGuidedActive={true}
+              isGuidedActive={etudeRunState === "running"}
+              etudeRunState={etudeRunState}
+              etudeFinalMetrics={etudeFinalMetrics}
+              canControlEtudeRun={sourceMode === "webcam" || sourceMode === "practice"}
               showPhraseScore={showPhraseScore}
               samples={samples}
               metrics={metrics}
               activeColumn={frame.reedColumn}
               activeDirection={frame.bellowsDirection}
-              onSelectScore={setSelectedScoreId}
+              onSelectScore={(nextId) => {
+                setSelectedScoreId(nextId);
+                const picked = CONCERTINA_SCORES.find((s) => s.id === nextId);
+                if (picked?.isFreeBench) {
+                  stopEtudeRun();
+                } else if (sourceMode === "practice") {
+                  selectedScoreRef.current = picked ?? CONCERTINA_SCORES[0];
+                  startEtudeRun();
+                } else {
+                  setEtudeRunState("idle");
+                  etudeRunStateRef.current = "idle";
+                  setEtudeFinalMetrics(null);
+                }
+              }}
+              onStartEtudeRun={startEtudeRun}
+              onStopEtudeRun={stopEtudeRun}
               onTogglePhraseScore={setShowPhraseScore}
             />
           </div>
@@ -830,6 +934,18 @@ export default function App() {
               isExportingWav={isExportingWav}
               blinkNotice={blinkNotice}
               onChangeControlMode={(nextMode) => {
+                if (
+                  nextMode === "zero-hand-etude" &&
+                  (sourceMode === "webcam" || sourceMode === "practice") &&
+                  !selectedScore.isFreeBench
+                ) {
+                  startEtudeRun();
+                  return;
+                }
+                if (nextMode !== "zero-hand-etude" && sourceMode === "webcam" && etudeRunState === "running") {
+                  etudeRunStateRef.current = "idle";
+                  setEtudeRunState("idle");
+                }
                 controlModeRef.current = nextMode;
                 setControlMode(nextMode);
               }}

@@ -181,8 +181,8 @@ export function olsDetrend(samples) {
 
 export const BREATH_VEL_WINDOW_MS = 350;
 export const BREATH_STILL_WINDOW_MS = 600;
-export const BREATH_STILL_SPAN = 0.48;
-export const BREATH_VEL_DEADBAND = 0.7;
+export const BREATH_STILL_SPAN = 0.62;
+export const BREATH_VEL_DEADBAND = 0.72;
 export const BREATH_VEL_FULLSCALE = 2.0;
 export const BREATH_DRIFT_WINDOW_MS = 8000;
 export const BREATH_DRIFT_MIN_SPAN_MS = 5500;
@@ -233,7 +233,12 @@ export class BellowsProcessor {
     this.minBlinkGapMs = options.minBlinkGapMs ?? 360;
     this.maxQuickBlinkMs = options.maxQuickBlinkMs ?? 520;
     this.longBlinkMs = options.longBlinkMs ?? 850;
+    this.reopenLongBlinkMinMs = options.reopenLongBlinkMinMs ?? 620;
+    this.maxLongBlinkHoldMs = options.maxLongBlinkHoldMs ?? 2800;
+    this.relativeBlinkDip = options.relativeBlinkDip ?? 0.02;
+    this.relativeBlinkRebound = options.relativeBlinkRebound ?? 0.014;
     this.blinkGapBridgeMs = options.blinkGapBridgeMs ?? 180;
+    this.blinkFaceLossBridgeMs = options.blinkFaceLossBridgeMs ?? 380;
     this.talkingOnsetFrames = options.talkingOnsetFrames ?? 5;
     this.talkingHoldMs = options.talkingHoldMs ?? 900;
     this.baseMarThreshold = options.marThreshold ?? 0.22;
@@ -356,6 +361,9 @@ export class BellowsProcessor {
     this.reedColumn = 2;
 
     this.lastEar = null;
+    this.earOpenHistory = [];
+    this.preBlinkEar = null;
+    this.minClosedEar = null;
     this.wasLowEar = false;
     this.eyesClosedSinceMs = null;
     this.lastLowEarMs = null;
@@ -504,7 +512,31 @@ export class BellowsProcessor {
 
         if (earRaw !== null) {
           this.lastEar = earRaw;
-          const isLow = earRaw < this.earBlinkThreshold;
+          // Local 1.6s rolling open-eye reference (150ms..1600ms ago) adapts to downward screen gaze
+          // while catching real ~0.022-0.045 closed-eyelid dips on 960x540 webcams.
+          const recentOpen = this.earOpenHistory
+            .filter((s) => nowMs - s.ts <= 1600 && nowMs - s.ts >= 120)
+            .map((s) => s.ear)
+            .sort((a, b) => a - b);
+          const localOpenEar =
+            recentOpen.length >= 6 ? percentile(recentOpen, 0.65) : null;
+          const activeRefEar =
+            this.eyesClosedSinceMs !== null && this.preBlinkEar !== null
+              ? this.preBlinkEar
+              : localOpenEar;
+          const relativeCloseThresh =
+            activeRefEar !== null ? activeRefEar - this.relativeBlinkDip : -Infinity;
+          const effectiveCloseThresh = Math.max(this.earBlinkThreshold, relativeCloseThresh);
+          const releaseThresh =
+            activeRefEar !== null
+              ? Math.max(this.earBlinkThreshold, activeRefEar - this.relativeBlinkDip * 0.55)
+              : this.earBlinkThreshold;
+
+          const isLow =
+            this.eyesClosedSinceMs !== null
+              ? earRaw < releaseThresh
+              : earRaw < effectiveCloseThresh;
+
           if (isLow) {
             if (!this.wasLowEar) {
               const canBridge =
@@ -513,22 +545,54 @@ export class BellowsProcessor {
                 nowMs - this.lastLowEarMs < this.blinkGapBridgeMs;
               if (!canBridge) {
                 this.eyesClosedSinceMs = nowMs;
+                this.preBlinkEar = localOpenEar;
+                this.minClosedEar = earRaw;
                 this.longBlinkFired = false;
               }
             }
+            if (this.minClosedEar === null || earRaw < this.minClosedEar) {
+              this.minClosedEar = earRaw;
+            }
             this.lastLowEarMs = nowMs;
             closedDurationOnFrame = nowMs - this.eyesClosedSinceMs;
-            if (!this.longBlinkFired && closedDurationOnFrame >= this.longBlinkMs) {
-              blinkHold = true;
-              this.longBlinkFired = true;
+
+            if (closedDurationOnFrame > this.maxLongBlinkHoldMs) {
+              // Sustained downward gaze shift (>2.8s without rebound): re-seed open baseline instead of false-firing
+              this.eyesClosedSinceMs = null;
+              this.lastLowEarMs = null;
+              this.preBlinkEar = null;
+              this.minClosedEar = null;
+              this.wasLowEar = false;
+              this.longBlinkFired = false;
+              this.earOpenHistory = [{ ts: nowMs, ear: earRaw }];
+            } else {
+              // Deep closure below static calibrated threshold fires immediately at >= 850ms
+              const deepClosed = earRaw < this.earBlinkThreshold;
+              if (!this.longBlinkFired && deepClosed && closedDurationOnFrame >= this.longBlinkMs) {
+                blinkHold = true;
+                this.longBlinkFired = true;
+              }
+              this.wasLowEar = true;
             }
-            this.wasLowEar = true;
           } else {
+            this.earOpenHistory.push({ ts: nowMs, ear: earRaw });
+            while (
+              this.earOpenHistory.length > 0 &&
+              nowMs - this.earOpenHistory[0].ts > 2000
+            ) {
+              this.earOpenHistory.shift();
+            }
+
             if (this.eyesClosedSinceMs !== null) {
               const elapsedSinceStart = nowMs - this.eyesClosedSinceMs;
               const gapSinceLow =
                 this.lastLowEarMs !== null ? nowMs - this.lastLowEarMs : Infinity;
-              if (elapsedSinceStart >= 260 && gapSinceLow < this.blinkGapBridgeMs) {
+              const rebound =
+                this.minClosedEar !== null ? earRaw - this.minClosedEar : 0;
+              const clearReopen =
+                elapsedSinceStart >= this.reopenLongBlinkMinMs &&
+                rebound >= this.relativeBlinkRebound;
+              if (!clearReopen && elapsedSinceStart >= 260 && gapSinceLow < this.blinkGapBridgeMs) {
                 // Bridge brief >= 260ms eyelid jitter pops above threshold (< 180ms)
                 closedDurationOnFrame = elapsedSinceStart;
               } else {
@@ -539,14 +603,26 @@ export class BellowsProcessor {
                 closedDurationOnFrame = finalizedDuration;
                 if (
                   !this.longBlinkFired &&
+                  finalizedDuration >= this.reopenLongBlinkMinMs &&
+                  finalizedDuration <= this.maxLongBlinkHoldMs &&
+                  rebound >= this.relativeBlinkRebound
+                ) {
+                  // Relative closed-eye hold (0.62s..2.8s) confirmed by clean reopen rebound
+                  blinkHold = true;
+                  this.longBlinkFired = true;
+                } else if (
+                  !this.longBlinkFired &&
                   finalizedDuration < this.maxQuickBlinkMs &&
-                  nowMs - this.lastBlinkEmitMs >= this.minBlinkGapMs
+                  nowMs - this.lastBlinkEmitMs >= this.minBlinkGapMs &&
+                  (this.minClosedEar !== null && this.minClosedEar < this.earBlinkThreshold)
                 ) {
                   blinkPulse = true;
                   this.lastBlinkEmitMs = nowMs;
                 }
                 this.eyesClosedSinceMs = null;
                 this.lastLowEarMs = null;
+                this.preBlinkEar = null;
+                this.minClosedEar = null;
                 this.longBlinkFired = false;
               }
             }
@@ -582,6 +658,16 @@ export class BellowsProcessor {
       this.lastLandmarkTs = null;
       this.mouthOpenSinceMs = null;
 
+      // Keep an in-progress eye-close alive across brief (<380ms) face-mesh dropouts when eyelids squeeze shut
+      if (
+        this.eyesClosedSinceMs !== null &&
+        this.lastLowEarMs !== null &&
+        nowMs - this.lastLowEarMs <= this.blinkFaceLossBridgeMs &&
+        nowMs - this.eyesClosedSinceMs <= this.maxLongBlinkHoldMs
+      ) {
+        this.lastLowEarMs = nowMs;
+      }
+
       if (
         this.lastFaceDetectedMs !== null &&
         nowMs - this.lastFaceDetectedMs >= this.missingFacePauseMs
@@ -599,6 +685,8 @@ export class BellowsProcessor {
         this.wasLowEar = false;
         this.eyesClosedSinceMs = null;
         this.lastLowEarMs = null;
+        this.preBlinkEar = null;
+        this.minClosedEar = null;
         this.longBlinkFired = false;
       }
     }
@@ -649,12 +737,13 @@ export class BellowsProcessor {
       }
     }
 
-    // 3. Speech-Artifact Valve Lock (talking >= 5 consecutive frames, holds 900ms)
+    // 3. Speech-Artifact Valve Lock (requires actual lip motion marEma >= 0.08 so closed-mouth visual noise never mutes air)
     const nativeTalking = (m.face?.talking || []).some((t) => Boolean(t?.detected));
+    const hasLipMotion = this.marEma >= 0.08 || (marRaw !== null && marRaw >= 0.08);
     if (steadyMouthVent) {
       this.talkingStreak = 0;
       this.lastTalkingMs = -Infinity;
-    } else if (nativeTalking) {
+    } else if (nativeTalking && hasLipMotion) {
       this.talkingStreak += 1;
       if (this.talkingStreak >= this.talkingOnsetFrames) {
         this.lastTalkingMs = nowMs;

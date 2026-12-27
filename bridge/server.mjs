@@ -15,7 +15,6 @@ import {
 const BASE_METRICS = [
   MetricType.FACE_LANDMARKS,
   MetricType.BLINKING,
-  MetricType.TALKING,
   MetricType.CHEST_BREATHING,
   MetricType.ABDOMEN_BREATHING,
   MetricType.BREATHING_RATE,
@@ -210,14 +209,18 @@ async function main() {
 
   let packetsInWindow = 0;
   let currentFps = 0;
+  let prevBroadcastFps = 0;
   const fpsTimer = setInterval(() => {
     currentFps = packetsInWindow;
     packetsInWindow = 0;
     const calChanged = processor.tickCalibration(Date.now());
-    if (calChanged || processor.calibratingUntilMs !== null) {
+    const fpsDroppedToZero = activeState === "running" && currentFps === 0 && prevBroadcastFps !== 0;
+    const fpsChangedWhileIdle = activeState === "running" && currentFps !== prevBroadcastFps;
+    if (calChanged || processor.calibratingUntilMs !== null || fpsDroppedToZero || fpsChangedWhileIdle) {
       const cal = processor.getCalibration();
       prevCalActive = cal.active;
       prevCalibrated = cal.calibrated;
+      prevBroadcastFps = currentFps;
       broadcast(buildStatusPayload());
     }
   }, 1000);
@@ -248,6 +251,7 @@ async function main() {
     return {
       type: "status",
       state: activeState,
+      fps: currentFps,
       cameras: cachedCameras,
       apiKeyConfigured: Boolean(getApiKey()),
       sdkAvailable: !opts.noCamera,

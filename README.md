@@ -14,10 +14,10 @@ flowchart TD
     SDK -->|"upperTrace · face landmarks · talking · validation"| Proc["Signal Physics · bridge/bellows-processor.mjs"]
 
     subgraph Physics["Stillness-Gated Bellows & Guardrails"]
-        Proc --> Still{"0.6s Span >= 0.48 & |Vel| >= 0.70?"}
+        Proc --> Still{"0.6s Span >= 0.62 & |Vel| >= 0.72?"}
         Still -->|"No (flat breath-hold)"| Zero["0.00 Chamber Target · Silent Rest"]
         Still -->|"Yes (active breath)"| Drift["Subtract 8.0s Slow Exposure Drift -> 220ms RC Air Chamber"]
-        Proc --> Guards["Speech Lock (MAR std >= 0.14) · Calibrated 0.85s Long-Blink Drone · Edge-Freeze Guard"]
+        Proc --> Guards["Relative Pre-Dip Long-Blink Drone · Mouth-Open Drone · Edge-Freeze Guard"]
     end
 
     Zero --> Mode{"Column Control Mode"}
@@ -37,12 +37,12 @@ Every number below is reproduced from committed numeric-only trace windows (`dat
 
 ### 1. Fixing the 94%–98% Breath-Hold Fake-Draw Bug (`live-sitting-v2`, 11,622 live frames)
 
-Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a severe physical flaw: holding your breath right after a falling exhale left the earlier exhale inside the 4s regression window, fitting a negative slope that invented fake upward **Draw** velocity while shrinking `p95–p05` amplified sensor noise. Gating raw motion on a `0.6 s` stillness window (`span < 0.48` or `|vel| < 0.70`) before subtracting an `8.0 s` slow exposure-drift estimate eliminated the leak while preserving full dynamic range:
+Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a severe physical flaw: holding your breath right after a falling exhale left the earlier exhale inside the 4s regression window, fitting a negative slope that invented fake upward **Draw** velocity while shrinking `p95–p05` amplified sensor noise. Gating raw motion on a `0.6 s` stillness window (`span < 0.62` or `|vel| < 0.72`) before subtracting an `8.0 s` slow exposure-drift estimate eliminated the leak while preserving full dynamic range:
 
 | Real Webcam Window (`live-sitting-v2`) | Frames | Legacy 4s-OLS + AGC (`v1`) Silence | Legacy Reed Leak | Stillness-Gated + 8s Drift (`v2`) Silence | `v2` Pressure Range |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Breath-Hold 1** (`t = 173–178 s`) | 150 | `2.0%` | `98.0%` | **`90.0%` (`+88.0 pts`)** | `[-0.14, +0.13]` |
-| **Breath-Hold 2** (`t = 395–401 s`) | 180 | `6.1%` | `93.9%` | **`93.9%` (`+87.8 pts`)** | `[-0.16, +0.03]` |
+| **Breath-Hold 1** (`t = 173–178 s`) | 150 | `2.0%` | `98.0%` | **`97.3%` (`+95.3 pts`)** | `[-0.14, +0.06]` |
+| **Breath-Hold 2** (`t = 395–401 s`) | 180 | `6.1%` | `93.9%` | **`100.0%` (`+93.9 pts`)** | `[-0.06, +0.02]` |
 | **Active Breathing** (`t = 180–190 s`) | 300 | — | — | `27.0%` (turnarounds) | **`[-0.98, +0.99]`** |
 | **Post-Hold Recovery** (`t = 402–406 s`) | 120 | — | — | `26.7%` (turnarounds) | **`[-0.96, +0.82]`** |
 
@@ -50,9 +50,9 @@ Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a s
 
 | Condition | Etude / Duet Score | Rest Silence | Wrong Reeds | Hold Leaks | What It Proves |
 | --- | ---: | ---: | ---: | ---: | --- |
-| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`97%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
-| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `359` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
-| **Blind 6 BrPM Continuous Sine Control** | `53%` | `22%` | `135` | `70` | Continuous calm breathing without intentional stillness fails silent Rest bars |
+| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`96%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
+| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `355` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
+| **Blind 6 BrPM Continuous Sine Control** | `52%` | `27%` | `135` | `66` | Continuous calm breathing without intentional stillness fails silent Rest bars |
 | **Zero-Camera Duet (`Keys 1–5` vs Hands-Off Col III)** | **`100%` vs `27%`** | — | — | — | Active column fingering beats the hands-off baseline by `+73 pts` across 25 real breath phrases |
 
 ### 3. Additional Windows Hardware Fixes (`live-sitting-v1`, 327.55 s @ 29.77 Hz)

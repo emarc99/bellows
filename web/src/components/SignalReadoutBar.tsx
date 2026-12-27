@@ -5,7 +5,6 @@ import {
   Eye,
   FileAudio,
   Heart,
-  MicOff,
   RefreshCw,
   Volume2,
   VolumeX,
@@ -174,7 +173,7 @@ export function SignalReadoutBar({
         <div className="space-y-3 border-b border-[#22364a] pb-5">
           <div className="flex flex-wrap items-center justify-between gap-2 type-sm tabular">
             <span className="font-semibold text-[#f1f4f6]">
-              Bridge {bridgeStatus.state} · {frame.fps ?? 0} Hz
+              Bridge {bridgeStatus.state} · {bridgeStatus.fps ?? frame.fps ?? 0} Hz
             </span>
             <span className="text-[#98a9b8]">{bridgeStatus.validation}</span>
           </div>
@@ -426,26 +425,28 @@ export function SignalReadoutBar({
         </div>
       </div>
 
-      {/* Valve & pulse status rows */}
+      {/* Drone, stillness & pulse status rows */}
       <div className="grid grid-cols-2 gap-4 border-t border-[#22364a] pt-4 type-sm tabular">
         <div className="space-y-0.5">
           <div className="flex items-center gap-1.5 text-[#f1f4f6] font-semibold">
-            <MicOff
-              className={`w-4 h-4 shrink-0 ${frame.talking ? "text-[#eb684b]" : "text-[#98a9b8]"}`}
+            <Eye
+              className={`w-4 h-4 shrink-0 ${
+                frame.mouthCouplerActive ? "text-[#dba041]" : "text-[#98a9b8]"
+              }`}
             />
             <span>
-              {frame.talking
-                ? "Locked"
+              {frame.mouthCouplerActive
+                ? "Drone on (D3 + A3)"
                 : frame.breathHold
                   ? "Hold (silent)"
-                  : "Valve open"}
+                  : "Drone off"}
             </span>
           </div>
-          <p className="text-[#98a9b8]">
+          <p className={blinkNotice?.kind === "hold" ? "text-[#dba041] font-medium" : "text-[#98a9b8]"}>
             {blinkNotice
               ? blinkNotice.label
               : sourceMode === "webcam" && frame.ear !== null
-                ? `EAR ${frame.ear.toFixed(2)} · Hold 0.85s for drone`
+                ? `EAR ${frame.ear.toFixed(2)} · ~1s blink toggles`
                 : `Steadiness ${frame.breathSteadiness}%`}
           </p>
         </div>

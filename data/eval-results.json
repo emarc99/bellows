@@ -10,10 +10,10 @@
       },
       "stillnessGatedV2": {
         "frames": 150,
-        "silentPct": 90,
-        "leakPct": 10,
-        "minPressure": -0.15,
-        "maxPressure": 0.14
+        "silentPct": 97.3,
+        "leakPct": 2.7,
+        "minPressure": -0.13,
+        "maxPressure": 0
       }
     },
     "hold2_395_401s": {
@@ -26,17 +26,17 @@
       },
       "stillnessGatedV2": {
         "frames": 180,
-        "silentPct": 93.9,
-        "leakPct": 6.1,
-        "minPressure": -0.18,
+        "silentPct": 100,
+        "leakPct": 0,
+        "minPressure": 0,
         "maxPressure": 0.03
       }
     },
     "activeBreathing_180_190s": {
       "stillnessGatedV2": {
         "frames": 300,
-        "silentPct": 26.3,
-        "leakPct": 73.7,
+        "silentPct": 28.3,
+        "leakPct": 71.7,
         "minPressure": -0.98,
         "maxPressure": 0.99
       }
@@ -44,8 +44,8 @@
     "postHoldRecovery_402_406s": {
       "stillnessGatedV2": {
         "frames": 120,
-        "silentPct": 25,
-        "leakPct": 75,
+        "silentPct": 33.3,
+        "leakPct": 66.7,
         "minPressure": -0.97,
         "maxPressure": 0.84
       }
@@ -53,7 +53,7 @@
   },
   "etudeNegativeControls": {
     "intentionalPhrasing": {
-      "etudeScorePct": 97,
+      "etudeScorePct": 96,
       "restSilencePct": 100,
       "wrongReeds": 0,
       "holdLeaks": 0,
@@ -62,15 +62,15 @@
     "invertedPhaseControl": {
       "etudeScorePct": 19,
       "restSilencePct": 100,
-      "wrongReeds": 359,
+      "wrongReeds": 355,
       "holdLeaks": 0,
       "evaluatedFrames": 465
     },
     "blind6BrpmSineControl": {
-      "etudeScorePct": 53,
-      "restSilencePct": 22,
-      "wrongReeds": 56,
-      "holdLeaks": 70,
+      "etudeScorePct": 52,
+      "restSilencePct": 27,
+      "wrongReeds": 46,
+      "holdLeaks": 66,
       "evaluatedFrames": 465
     }
   },
