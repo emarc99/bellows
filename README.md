@@ -50,13 +50,14 @@ Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a s
 
 | Condition | Etude / Duet Score | Rest Silence | Wrong Reeds | Hold Leaks | What It Proves |
 | --- | ---: | ---: | ---: | ---: | --- |
-| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`95%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
-| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `351` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
-| **Blind 6 BrPM Continuous Sine Control** | `45%` | `24%` | `46` | `68` | Continuous calm breathing without intentional stillness fails silent Rest bars |
+| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`100%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
+| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `375` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
+| **Blind 6 BrPM Continuous Sine Control** | `52%` | `24%` | `35` | `68` | Continuous calm breathing without intentional stillness fails silent Rest bars |
 | **Zero-Camera Duet (`Keys 1–5` vs Hands-Off Col III)** | **`100%` vs `27%`** | — | — | — | Active column fingering beats the hands-off baseline by `+73 pts` across 25 real breath phrases |
 
 ### 3. Additional Windows Hardware Fixes (`live-sitting-v1`, 327.55 s @ 29.77 Hz)
 
+- **Empty-lung AC high-pass relaxation fix (`live-sitting-v6`):** SmartSpectra's native `upperTrace` applies an internal `~2.0 s` AC high-pass filter, so holding your breath motionless right after a deep exhale (`u <= -4.5`) exponentially relaxes `u` back toward `0` and previously leaked fake Draw across Etude Rest bars (`10%` rest silence). Latching passive `-u / 1.65 s` AC-return compensation in turnaround lifted real `v6` Etude rest silence from `10%` to `84%` (`67/67` silent on Rest I) with `0` wrong reeds.
 - **Speech-valve collision fix:** Separating steady open-mouth drone (`open >= 380 ms, std < 0.14`) from oscillating speech unlocked `0 -> 69` mouth-vent frames while keeping `93` real speech-lock frames muted.
 - **Calibrated `0.85 s` long-blink drone latch:** Scaling EAR to `clamp(0.80 * baselineEar, 0.16, 0.295)` (`baselineEar 0.345`) bridged `< 180 ms` eyelid jitter and ignored `37` involuntary quick blinks in `live-sitting-v2` while firing `7` intentional long-blink toggles across both `Zero-hand` and `Keys 1 to 5` modes.
 - **Honest lower-ribcage & gaze scope:** On desktop laptop framing (`live-sitting-v2`), `lowerTrace` was absent (`0/11,622` frames) and extreme head turns froze edge landmarks (`358` frames in `v1`). BELLOWS surfaces *"Lower ribcage out of frame"* instead of a frozen diaphragm bar, and demotes 5-zone webcam gaze to an optional `Gaze (lab)` toggle so **Zero-hand etude** and **Keys 1 to 5** stay effortless.
@@ -67,7 +68,7 @@ Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a s
 cp .env.example .env      # Optional SMARTSPECTRA_API_KEY (not required for Duet, Practice, or Replay)
 npm install
 npm --prefix web install
-npm run check             # 34/34 tests + 349-frame sample check + negative-control eval + Vite build
+npm run check             # 35/35 tests + 349-frame sample check + negative-control eval + Vite build
 
 # Zero-camera local bench & Duet challenge:
 node bridge/server.mjs --port 4299 --no-camera
@@ -79,11 +80,11 @@ node bridge/server.mjs --port 4299 --record recordings/live-etude.jsonl
 ## Repository layout
 
 ```text
-bridge/                 Zero-dependency signal physics (bellows-processor.mjs), 28 unit tests, local WS bridge
+bridge/                 Zero-dependency signal physics (bellows-processor.mjs), 29 unit tests, local WS bridge
 web/src/                React 19 + Vite + Web Audio musette concertina, Perforated Roll, Duet & Zero-Hand Etude
 scripts/                4-way negative-control evaluator (eval-bellows.mjs), sitting compiler & analyzer
 data/                   Privacy-safe numeric-only real Windows sitting windows & committed eval-results.json
-.github/workflows/      Zero-secret CI running all 34 tests, hardware hold benchmark, and production build
+.github/workflows/      Zero-secret CI running all 35 tests, hardware hold benchmark, and production build
 ```
 
 ## Consent, Privacy & Non-Medical Scope

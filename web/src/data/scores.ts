@@ -48,7 +48,7 @@ export const CONCERTINA_SCORES: readonly ConcertinaScore[] = [
       {
         id: "hw-9",
         label: "Anchor Resolve",
-        direction: "press",
+        direction: "draw",
         column: 0,
         durationSec: 3.0,
         recommendDrone: true,

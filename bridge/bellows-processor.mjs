@@ -189,15 +189,47 @@ export const BREATH_VEL_DEADBAND = 0.68;
 export const BREATH_VEL_FULLSCALE = 2.0;
 export const BREATH_DRIFT_WINDOW_MS = 8000;
 export const BREATH_DRIFT_MIN_SPAN_MS = 5500;
+// SmartSpectra's native upperTrace applies an ~2.0s AC high-pass filter; holding breath at
+// deep lung deflection (|uCentered| >= 2.6) relaxes u toward equilibrium at -u / tau.
+export const BREATH_AC_RELAX_TAU_SEC = 1.65;
+
+/**
+ * Estimate true monotonic exposure drift across an 8s buffer without mistaking an
+ * asymmetric breath wave for camera drift: requires both halves of the buffer to share
+ * the same drift sign (>= 0.18 units/s each) before returning the full-window OLS slope.
+ */
+export function estimateMonotonicDrift(samples) {
+  if (!samples || samples.length < 12) return 0;
+  const tStart = samples[0].ts;
+  const tEnd = samples[samples.length - 1].ts;
+  if (tEnd - tStart < BREATH_DRIFT_MIN_SPAN_MS) return 0;
+  const tMid = (tStart + tEnd) * 0.5;
+  const firstHalf = [];
+  const secondHalf = [];
+  for (let i = 0; i < samples.length; i += 1) {
+    if (samples[i].ts <= tMid) firstHalf.push(samples[i]);
+    else secondHalf.push(samples[i]);
+  }
+  if (firstHalf.length < 6 || secondHalf.length < 6) return 0;
+  const s1 = olsDetrend(firstHalf).slopePerSec;
+  const s2 = olsDetrend(secondHalf).slopePerSec;
+  if (s1 * s2 <= 0 || Math.min(Math.abs(s1), Math.abs(s2)) < 0.18) return 0;
+  return olsDetrend(samples).slopePerSec;
+}
 
 /**
  * Physical stillness-gated breath pressure from chest samples ({ts, value}).
- * Short-circuits immediately to 0 when raw chest motion over the most recent 140ms
- * (< BREATH_INSTANT_FREEZE_SPAN) or 450ms (< BREATH_RAW_FREEZE_SPAN) has frozen, so
- * stopping breath for an Etude Rest bar vents the chamber immediately without waiting
- * for the full 450ms lookback window to flush or letting an 8s OLS slope invent air.
+ * Compensates both monotonic exposure drift and SmartSpectra's internal ~1.85s AC high-pass
+ * relaxation when holding breath at empty or full lungs (|uCentered| > 0.45 returning toward 0).
  */
-export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePerSec = 0) {
+export function computeBreathPressure(
+  samples,
+  nowMs,
+  polarity = 1,
+  driftSlopePerSec = 0,
+  uCentered = 0,
+  acHoldActive = false
+) {
   if (!samples || samples.length < 4) return 0;
   const instantCut = nowMs - BREATH_INSTANT_FREEZE_MS;
   const velCut = nowMs - BREATH_VEL_WINDOW_MS;
@@ -206,8 +238,6 @@ export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePe
   let first = null;
   const last = samples[samples.length - 1];
   const tRef = last.ts;
-  let min = Infinity;
-  let max = -Infinity;
   let rawMin = Infinity;
   let rawMax = -Infinity;
   let instantMin = Infinity;
@@ -224,9 +254,6 @@ export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePe
       if (s.value > instantMax) instantMax = s.value;
       instantCount += 1;
     }
-    const adj = s.value - drift * ((s.ts - tRef) / 1000);
-    if (adj < min) min = adj;
-    if (adj > max) max = adj;
     if (s.ts >= velCut) {
       first = s;
       velCount += 1;
@@ -235,11 +262,35 @@ export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePe
   if (instantCount >= 4 && instantMax - instantMin < BREATH_INSTANT_FREEZE_SPAN) {
     return 0;
   }
-  if (!first || velCount < 4 || rawMax - rawMin < BREATH_RAW_FREEZE_SPAN || max - min < BREATH_STILL_SPAN) {
+  if (!first || velCount < 4 || rawMax - rawMin < BREATH_RAW_FREEZE_SPAN) {
     return 0;
   }
   const dt = Math.max((last.ts - first.ts) / 1000, 0.05);
-  const vel = ((last.value - first.value) / dt - drift) * polarity;
+  const rawVel = (last.value - first.value) / dt - drift;
+  let acSlope = 0;
+  if (
+    acHoldActive &&
+    Number.isFinite(uCentered) &&
+    Math.abs(uCentered) >= 0.85 &&
+    uCentered * rawVel < 0
+  ) {
+    const maxAc = Math.abs(uCentered) / BREATH_AC_RELAX_TAU_SEC;
+    acSlope = -Math.sign(uCentered) * Math.min(Math.abs(rawVel), maxAc);
+  }
+  const totalDrift = drift + acSlope;
+  let min = Infinity;
+  let max = -Infinity;
+  for (let i = samples.length - 1; i >= 0; i -= 1) {
+    const s = samples[i];
+    if (s.ts < stillCut) break;
+    const adj = s.value - totalDrift * ((s.ts - tRef) / 1000);
+    if (adj < min) min = adj;
+    if (adj > max) max = adj;
+  }
+  if (max - min < BREATH_STILL_SPAN) {
+    return 0;
+  }
+  const vel = (rawVel - acSlope) * polarity;
   const mag = Math.max(0, Math.abs(vel) - BREATH_VEL_DEADBAND);
   if (mag === 0) return 0;
   return clamp((Math.sign(vel) * mag) / BREATH_VEL_FULLSCALE, -1, 1);
@@ -377,6 +428,8 @@ export class BellowsProcessor {
     this.latestBreathConfidence = 0;
     this.diaphragmShare = 0.35;
     this.quiescentSinceMs = null;
+    this.turnaroundSinceMs = null;
+    this.acHoldLatched = false;
     this.hadActiveAir = false;
 
     this.gazeEma = 0.5;
@@ -890,19 +943,43 @@ export class BellowsProcessor {
         (this.bellowsPosition * 0.72 + (Number.isFinite(centeredPos) ? centeredPos : normalizedPos || medianPos) * 0.28).toFixed(3)
       );
 
-      // Short-window stillness-gated chest velocity with 8-second slow drift estimation
-      // plus raw-freeze short-circuit so post-breath Etude Rests settle rapidly to 0.
       const driftSpanMs =
         this.driftSamples.length >= 2
           ? this.driftSamples[this.driftSamples.length - 1].ts - this.driftSamples[0].ts
           : 0;
-      const slowDriftSlope =
-        driftSpanMs >= BREATH_DRIFT_MIN_SPAN_MS ? olsDetrend(this.driftSamples).slopePerSec : 0;
+      const latestRaw = this.upperSamples[this.upperSamples.length - 1].value;
+      const eqPool = this.driftSamples.length >= 10 ? this.driftSamples : this.upperSamples;
+      let poolMin = Infinity;
+      let poolMax = -Infinity;
+      for (let i = 0; i < eqPool.length; i += 1) {
+        const v = eqPool[i].value;
+        if (v < poolMin) poolMin = v;
+        if (v > poolMax) poolMax = v;
+      }
+      const hasBipolarAcZero = poolMin <= -1.2 && poolMax >= 1.2;
+      // Latch AC-relaxation compensation when a true bipolar AC-coupled signal settles into
+      // turnaround at deep lung deflection (|u| >= 3.0) and relaxes exponentially toward 0.0.
+      if (this.bellowsDirection === "turnaround" && hasBipolarAcZero && Math.abs(latestRaw) >= 3.0) {
+        this.acHoldLatched = true;
+      } else if (
+        !hasBipolarAcZero ||
+        Math.abs(latestRaw) < 0.85 ||
+        this.bellowsDirection !== "turnaround"
+      ) {
+        this.acHoldLatched = false;
+      }
+      const slowDriftSlope = this.acHoldLatched
+        ? 0
+        : driftSpanMs >= BREATH_DRIFT_MIN_SPAN_MS
+          ? olsDetrend(this.driftSamples).slopePerSec
+          : 0;
       rawTargetPressure = computeBreathPressure(
         this.upperSamples,
         nowMs,
         polarity,
-        slowDriftSlope
+        slowDriftSlope,
+        latestRaw,
+        this.acHoldLatched
       );
 
       // 2nd-difference respiratory steadiness score
@@ -962,12 +1039,18 @@ export class BellowsProcessor {
     if (this.bellowsDirection === "draw" || this.bellowsDirection === "press") {
       this.hadActiveAir = true;
       this.quiescentSinceMs = null;
-    } else if (!this.faceLostPaused && this.hadActiveAir && Math.abs(this.bellowsPressure) < 0.07) {
-      if (this.quiescentSinceMs === null) {
-        this.quiescentSinceMs = nowMs;
+      this.turnaroundSinceMs = null;
+    } else {
+      if (this.turnaroundSinceMs === null) {
+        this.turnaroundSinceMs = nowMs;
       }
-    } else if (Math.abs(rawTargetPressure) >= 0.09) {
-      this.quiescentSinceMs = null;
+      if (!this.faceLostPaused && this.hadActiveAir && Math.abs(this.bellowsPressure) < 0.07) {
+        if (this.quiescentSinceMs === null) {
+          this.quiescentSinceMs = nowMs;
+        }
+      } else if (Math.abs(rawTargetPressure) >= 0.09) {
+        this.quiescentSinceMs = null;
+      }
     }
 
     const sdkApnea = (m.breathing?.apnea || []).some((a) => Boolean(a?.detected));

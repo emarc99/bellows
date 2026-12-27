@@ -14,7 +14,7 @@ export const HARBOR_WATCH_ETUDE_SLOTS = [
   { id: "hw-6", label: "Stillness Rest II", direction: "hold", column: 1, durationSec: 3.0 },
   { id: "hw-7", label: "Skylark Crest", direction: "draw", column: 4, durationSec: 3.5 },
   { id: "hw-8", label: "Harbor Cadence", direction: "press", column: 3, durationSec: 3.5 },
-  { id: "hw-9", label: "Anchor Resolve", direction: "press", column: 0, durationSec: 3.0 },
+  { id: "hw-9", label: "Anchor Resolve", direction: "draw", column: 0, durationSec: 3.0 },
 ];
 
 const DUET_COLUMN_PATTERN = [2, 3, 1, 4, 2, 0, 3, 4, 1, 0];

@@ -722,3 +722,30 @@ test("asymmetric breath history + fast valve release reaches silent turnaround i
     `expected turnaround <=250ms after chest freeze, got ${firstTurnaroundMs}ms`
   );
 });
+
+test("compensates SmartSpectra ~2s AC high-pass exponential relaxation on empty-lung Etude rests", () => {
+  const proc = new BellowsProcessor();
+  // 3.5s inhale up to +8.0, then 3.5s exhale down to -5.4 (matching live-sitting-v6 Bars 1-2)
+  let u = 0;
+  for (let ms = 0; ms < 7000; ms += 33) {
+    if (ms < 3500) u += 0.075;
+    else u -= 0.126;
+    proc.process({ breathing: { upperTrace: [{ value: u }] } }, ms);
+  }
+  assert.equal(proc.bellowsDirection, "press");
+
+  // 3.0s motionless empty-lung rest: chest freezes for ~200ms at bottom of exhale, then native AC high-pass relaxes u toward 0 (tau = 2.05s)
+  const uStart = u; // ~ -5.4
+  let leakFrames = 0;
+  let evaluated = 0;
+  for (let ms = 7000; ms <= 10000; ms += 33) {
+    const dtSec = Math.max(0, (ms - 7200) / 1000);
+    const uAc = uStart * Math.exp(-dtSec / 2.05);
+    const out = proc.process({ breathing: { upperTrace: [{ value: uAc }] } }, ms);
+    if (ms - 7000 >= 450) {
+      evaluated += 1;
+      if (out.bellowsDirection !== "turnaround") leakFrames += 1;
+    }
+  }
+  assert.equal(leakFrames, 0, `expected 0 AC-relaxation fake-DRAW frames across ${evaluated} rest frames`);
+});

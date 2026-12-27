@@ -53,7 +53,7 @@
   },
   "etudeNegativeControls": {
     "intentionalPhrasing": {
-      "etudeScorePct": 95,
+      "etudeScorePct": 100,
       "restSilencePct": 100,
       "wrongReeds": 0,
       "holdLeaks": 0,
@@ -62,14 +62,14 @@
     "invertedPhaseControl": {
       "etudeScorePct": 19,
       "restSilencePct": 100,
-      "wrongReeds": 351,
+      "wrongReeds": 375,
       "holdLeaks": 0,
       "evaluatedFrames": 465
     },
     "blind6BrpmSineControl": {
-      "etudeScorePct": 45,
+      "etudeScorePct": 52,
       "restSilencePct": 24,
-      "wrongReeds": 46,
+      "wrongReeds": 12,
       "holdLeaks": 68,
       "evaluatedFrames": 465
     }
