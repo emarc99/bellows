@@ -8,3 +8,4 @@ recordings/*.jsonl
 *.tsbuildinfo
 .DS_Store
 .vercel
+docs/dev-submission-draft.md
