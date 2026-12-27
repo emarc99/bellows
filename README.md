@@ -2,6 +2,7 @@
 
 **BELLOWS** turns a laptop webcam into a physically modeled **10-pleat bisonoric Anglo concertina** powered by **`@smartspectra/node-sdk@3.5.0`** and Web Audio free-reed synthesis. Unlike an ambient synth where any chest motion sounds pleasant, an Anglo concertina is **bisonoric**: inhaling (**Draw**) and exhaling (**Press**) on the **same button** sound **different reeds** (`D4/E4/G4/A4/B4` vs `A3/B3/D4/F#4/G4`), and **holding your breath completely still** is the only way to play a silent rest without leaking a reed.
 
+- **Live Webcam Demo Video (Windows 30 Hz + Audio):** [youtu.be/4795m_WojKc](https://youtu.be/4795m_WojKc)
 - **No Camera / No API Key Hosted Duet & Bench:** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app) — click **Play duet challenge** to finger keys `1–5` against 25 real recorded Windows SmartSpectra breath phrases (`27%` hands-off baseline vs `100%` matched fingering).
 
 ![BELLOWS replaying a real 90-second Windows SmartSpectra sitting](docs/screenshots/02-bellows-webcam-replay-concertina.png)
