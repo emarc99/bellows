@@ -696,3 +696,29 @@ test("relative pre-dip + reopen-rebound catches subtle 960x540 closed-eye holds 
   }
   assert.equal(falseHold, false);
 });
+
+test("asymmetric breath history + fast valve release reaches silent turnaround in <=250ms on Etude rest", () => {
+  const proc = new BellowsProcessor();
+  // Simulate 6s of asymmetric deep exhale (+8 -> -4.5) then inhale (-4.5 -> -0.45) that leaves a steep -1.1/s 8s OLS slope
+  let u = 8.0;
+  for (let ms = 0; ms < 6000; ms += 33) {
+    if (ms < 3500) u -= 0.118; // deep exhale down to ~-4.5
+    else u += 0.053; // partial inhale back to ~-0.45
+    proc.process({ breathing: { upperTrace: [{ value: u }] } }, ms);
+  }
+  assert.equal(proc.bellowsDirection, "draw");
+
+  // Player suddenly freezes chest for an Etude Rest bar (tiny +/-0.03 camera noise)
+  let firstTurnaroundMs = null;
+  for (let ms = 6000; ms <= 6800; ms += 33) {
+    const jitter = ((ms / 33) % 2 === 0 ? 1 : -1) * 0.03;
+    const out = proc.process({ breathing: { upperTrace: [{ value: u + jitter }] } }, ms);
+    if (firstTurnaroundMs === null && out.bellowsDirection === "turnaround") {
+      firstTurnaroundMs = ms - 6000;
+    }
+  }
+  assert.ok(
+    firstTurnaroundMs !== null && firstTurnaroundMs <= 250,
+    `expected turnaround <=250ms after chest freeze, got ${firstTurnaroundMs}ms`
+  );
+});

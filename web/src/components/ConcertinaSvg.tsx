@@ -381,9 +381,15 @@ export function ConcertinaSvg({
               Manual button: <strong className="text-[#f1f4f6]">{REED_COLUMNS[reedColumn]?.roman} · {REED_COLUMNS[reedColumn]?.label}</strong> (click or press keys 1 to 5)
             </span>
           )}
-          <span className="text-[#98a9b8]">
-            Drone: close eyes ~1s &amp; reopen, or press Space
-          </span>
+          {droneActive ? (
+            <span className="text-[#dba041] font-medium">
+              Drone active (D3 + A3) · 1s blink or Space to close
+            </span>
+          ) : (
+            <span className="text-[#98a9b8]">
+              Drone off · Close eyes ~1s &amp; reopen, or press Space
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-6 gap-2" role="group" aria-label="Reed columns and drone valve">

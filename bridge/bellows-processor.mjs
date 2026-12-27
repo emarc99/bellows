@@ -179,22 +179,27 @@ export function olsDetrend(samples) {
   return { detrended, range: maxV - minV, slopePerSec: slope };
 }
 
-export const BREATH_VEL_WINDOW_MS = 350;
-export const BREATH_STILL_WINDOW_MS = 600;
-export const BREATH_STILL_SPAN = 0.62;
-export const BREATH_VEL_DEADBAND = 0.72;
+export const BREATH_VEL_WINDOW_MS = 260;
+export const BREATH_STILL_WINDOW_MS = 450;
+export const BREATH_INSTANT_FREEZE_MS = 140;
+export const BREATH_INSTANT_FREEZE_SPAN = 0.085;
+export const BREATH_STILL_SPAN = 0.46;
+export const BREATH_RAW_FREEZE_SPAN = 0.22;
+export const BREATH_VEL_DEADBAND = 0.68;
 export const BREATH_VEL_FULLSCALE = 2.0;
 export const BREATH_DRIFT_WINDOW_MS = 8000;
 export const BREATH_DRIFT_MIN_SPAN_MS = 5500;
 
 /**
  * Physical stillness-gated breath pressure from chest samples ({ts, value}).
- * Uses an 8-second slow drift slope (only once >=5.5s of samples exist, longer than a
- * full breath cycle) so steady camera exposure drift is removed without letting a 4-second
- * OLS line invent fake DRAW during a flat breath-hold after an exhale.
+ * Short-circuits immediately to 0 when raw chest motion over the most recent 140ms
+ * (< BREATH_INSTANT_FREEZE_SPAN) or 450ms (< BREATH_RAW_FREEZE_SPAN) has frozen, so
+ * stopping breath for an Etude Rest bar vents the chamber immediately without waiting
+ * for the full 450ms lookback window to flush or letting an 8s OLS slope invent air.
  */
 export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePerSec = 0) {
   if (!samples || samples.length < 4) return 0;
+  const instantCut = nowMs - BREATH_INSTANT_FREEZE_MS;
   const velCut = nowMs - BREATH_VEL_WINDOW_MS;
   const stillCut = nowMs - BREATH_STILL_WINDOW_MS;
   const drift = Number.isFinite(driftSlopePerSec) ? driftSlopePerSec : 0;
@@ -203,10 +208,22 @@ export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePe
   const tRef = last.ts;
   let min = Infinity;
   let max = -Infinity;
+  let rawMin = Infinity;
+  let rawMax = -Infinity;
+  let instantMin = Infinity;
+  let instantMax = -Infinity;
+  let instantCount = 0;
   let velCount = 0;
   for (let i = samples.length - 1; i >= 0; i -= 1) {
     const s = samples[i];
     if (s.ts < stillCut) break;
+    if (s.value < rawMin) rawMin = s.value;
+    if (s.value > rawMax) rawMax = s.value;
+    if (s.ts >= instantCut) {
+      if (s.value < instantMin) instantMin = s.value;
+      if (s.value > instantMax) instantMax = s.value;
+      instantCount += 1;
+    }
     const adj = s.value - drift * ((s.ts - tRef) / 1000);
     if (adj < min) min = adj;
     if (adj > max) max = adj;
@@ -215,7 +232,12 @@ export function computeBreathPressure(samples, nowMs, polarity = 1, driftSlopePe
       velCount += 1;
     }
   }
-  if (!first || velCount < 4 || max - min < BREATH_STILL_SPAN) return 0;
+  if (instantCount >= 4 && instantMax - instantMin < BREATH_INSTANT_FREEZE_SPAN) {
+    return 0;
+  }
+  if (!first || velCount < 4 || rawMax - rawMin < BREATH_RAW_FREEZE_SPAN || max - min < BREATH_STILL_SPAN) {
+    return 0;
+  }
   const dt = Math.max((last.ts - first.ts) / 1000, 0.05);
   const vel = ((last.value - first.value) / dt - drift) * polarity;
   const mag = Math.max(0, Math.abs(vel) - BREATH_VEL_DEADBAND);
@@ -235,8 +257,8 @@ export class BellowsProcessor {
     this.longBlinkMs = options.longBlinkMs ?? 850;
     this.reopenLongBlinkMinMs = options.reopenLongBlinkMinMs ?? 620;
     this.maxLongBlinkHoldMs = options.maxLongBlinkHoldMs ?? 2800;
-    this.relativeBlinkDip = options.relativeBlinkDip ?? 0.02;
-    this.relativeBlinkRebound = options.relativeBlinkRebound ?? 0.014;
+    this.relativeBlinkDip = options.relativeBlinkDip ?? 0.024;
+    this.relativeBlinkRebound = options.relativeBlinkRebound ?? 0.018;
     this.blinkGapBridgeMs = options.blinkGapBridgeMs ?? 180;
     this.blinkFaceLossBridgeMs = options.blinkFaceLossBridgeMs ?? 380;
     this.talkingOnsetFrames = options.talkingOnsetFrames ?? 5;
@@ -605,7 +627,9 @@ export class BellowsProcessor {
                   !this.longBlinkFired &&
                   finalizedDuration >= this.reopenLongBlinkMinMs &&
                   finalizedDuration <= this.maxLongBlinkHoldMs &&
-                  rebound >= this.relativeBlinkRebound
+                  rebound >= this.relativeBlinkRebound &&
+                  this.minClosedEar !== null &&
+                  this.minClosedEar < Math.max(this.earBlinkThreshold + 0.025, 0.282)
                 ) {
                   // Relative closed-eye hold (0.62s..2.8s) confirmed by clean reopen rebound
                   blinkHold = true;
@@ -866,8 +890,8 @@ export class BellowsProcessor {
         (this.bellowsPosition * 0.72 + (Number.isFinite(centeredPos) ? centeredPos : normalizedPos || medianPos) * 0.28).toFixed(3)
       );
 
-      // Short-window stillness-gated chest velocity with 8-second slow drift estimation:
-      // removes steady exposure drift without letting a 4s OLS line invent fake DRAW on breath holds.
+      // Short-window stillness-gated chest velocity with 8-second slow drift estimation
+      // plus raw-freeze short-circuit so post-breath Etude Rests settle rapidly to 0.
       const driftSpanMs =
         this.driftSamples.length >= 2
           ? this.driftSamples[this.driftSamples.length - 1].ts - this.driftSamples[0].ts
@@ -915,8 +939,14 @@ export class BellowsProcessor {
       }
     }
 
-    // Smooth air-chamber viscous RC filter + Talking / Face-Lost lock clamp
-    const chamberAlpha = 1 - Math.exp(-dtSec / 0.22);
+    // Asymmetric concertina air-chamber filter: smooth 180ms swell on attack, crisp 80ms reed shutoff on rest
+    const isBuildingSameSign =
+      rawTargetPressure !== 0 &&
+      (this.bellowsPressure === 0 ||
+        (Math.sign(rawTargetPressure) === Math.sign(this.bellowsPressure) &&
+          Math.abs(rawTargetPressure) >= Math.abs(this.bellowsPressure)));
+    const chamberTauSec = isBuildingSameSign ? 0.18 : 0.055;
+    const chamberAlpha = 1 - Math.exp(-dtSec / chamberTauSec);
     if (this.talking || this.faceLostPaused) {
       this.bellowsPressure = 0;
       this.bellowsDirection = "turnaround";

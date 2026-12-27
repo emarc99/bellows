@@ -224,6 +224,34 @@ export function PerforatedRoll({
                   ? " · Silence reeds"
                   : ` · ${currentSlot.direction === "draw" ? targetCol.drawNote : targetCol.pressNote}`}
               </span>
+              <span className="text-[#98a9b8]">·</span>
+              {currentSlot.direction === "hold" ? (
+                <span
+                  className="font-semibold"
+                  style={{
+                    color: activeDirection === "turnaround" ? "#2ec4a6" : "#eb684b",
+                  }}
+                >
+                  {activeDirection === "turnaround"
+                    ? "Silent rest detected"
+                    : "Freeze breath now"}
+                </span>
+              ) : (
+                <span
+                  className="font-semibold"
+                  style={{
+                    color: activeDirection === currentSlot.direction ? "#2ec4a6" : "#98a9b8",
+                  }}
+                >
+                  {activeDirection === currentSlot.direction
+                    ? "Reed matched"
+                    : activeDirection === "turnaround"
+                      ? currentSlot.direction === "draw"
+                        ? "Inhale now"
+                        : "Exhale now"
+                      : "Reverse breath"}
+                </span>
+              )}
             </div>
             <span className="text-[#f1f4f6] font-medium">
               {slotRemainingSec.toFixed(1)}s bar · {runElapsedClamped.toFixed(1)}s /{" "}
@@ -366,7 +394,11 @@ export function PerforatedRoll({
                   const x = sampleX(s, idx, historySamples.length);
                   const y = ribbonHeight - 26 - s.column * 26;
                   if (s.direction === "turnaround") {
-                    if (s.etudeOutcome === "hit") {
+                    const slotAtSample =
+                      typeof s.scoreSec === "number" && !selectedScore.isFreeBench
+                        ? getSlotAtTime(selectedScore, s.scoreSec)?.slot
+                        : null;
+                    if (s.etudeOutcome === "hit" || slotAtSample?.direction === "hold") {
                       return (
                         <circle
                           key={`rest-hit-${idx}`}
@@ -374,8 +406,8 @@ export function PerforatedRoll({
                           cy={y}
                           r="3.2"
                           fill="none"
-                          stroke="#dba041"
-                          strokeWidth="1.4"
+                          stroke="#2ec4a6"
+                          strokeWidth="1.5"
                         />
                       );
                     }

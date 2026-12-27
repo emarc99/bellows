@@ -14,9 +14,9 @@ flowchart TD
     SDK -->|"upperTrace · face landmarks · talking · validation"| Proc["Signal Physics · bridge/bellows-processor.mjs"]
 
     subgraph Physics["Stillness-Gated Bellows & Guardrails"]
-        Proc --> Still{"0.6s Span >= 0.62 & |Vel| >= 0.72?"}
-        Still -->|"No (flat breath-hold)"| Zero["0.00 Chamber Target · Silent Rest"]
-        Still -->|"Yes (active breath)"| Drift["Subtract 8.0s Slow Exposure Drift -> 220ms RC Air Chamber"]
+        Proc --> Still{"140ms Freeze < 0.085 or 450ms Span < 0.46?"}
+        Still -->|"Yes (breath-hold rest)"| Zero["0.00 Target -> 55ms Fast Valve Release"]
+        Still -->|"No (active breath)"| Drift["Subtract 8.0s Exposure Drift -> 180ms Attack Chamber"]
         Proc --> Guards["Relative Pre-Dip Long-Blink Drone · Mouth-Open Drone · Edge-Freeze Guard"]
     end
 
@@ -41,18 +41,18 @@ Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a s
 
 | Real Webcam Window (`live-sitting-v2`) | Frames | Legacy 4s-OLS + AGC (`v1`) Silence | Legacy Reed Leak | Stillness-Gated + 8s Drift (`v2`) Silence | `v2` Pressure Range |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Breath-Hold 1** (`t = 173–178 s`) | 150 | `2.0%` | `98.0%` | **`97.3%` (`+95.3 pts`)** | `[-0.14, +0.06]` |
-| **Breath-Hold 2** (`t = 395–401 s`) | 180 | `6.1%` | `93.9%` | **`100.0%` (`+93.9 pts`)** | `[-0.06, +0.02]` |
-| **Active Breathing** (`t = 180–190 s`) | 300 | — | — | `27.0%` (turnarounds) | **`[-0.98, +0.99]`** |
-| **Post-Hold Recovery** (`t = 402–406 s`) | 120 | — | — | `26.7%` (turnarounds) | **`[-0.96, +0.82]`** |
+| **Breath-Hold 1** (`t = 173–178 s`) | 150 | `2.0%` | `98.0%` | **`100.0%` (`+98.0 pts`)** | `[0.00, 0.00]` |
+| **Breath-Hold 2** (`t = 395–401 s`) | 180 | `6.1%` | `93.9%` | **`96.1%` (`+90.0 pts`)** | `[-0.20, 0.00]` |
+| **Active Breathing** (`t = 180–190 s`) | 300 | — | — | `36.3%` (turnarounds) | **`[-0.99, +1.00]`** |
+| **Post-Hold Recovery** (`t = 402–406 s`) | 120 | — | — | `35.0%` (turnarounds) | **`[-0.95, +0.91]`** |
 
 ### 2. Harbor Watch Etude & Duet Negative-Control Ablation (`data/eval-results.json`)
 
 | Condition | Etude / Duet Score | Rest Silence | Wrong Reeds | Hold Leaks | What It Proves |
 | --- | ---: | ---: | ---: | ---: | --- |
-| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`96%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
-| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `355` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
-| **Blind 6 BrPM Continuous Sine Control** | `52%` | `27%` | `135` | `66` | Continuous calm breathing without intentional stillness fails silent Rest bars |
+| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`95%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
+| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `351` | `0` | Reversing breath direction sounds the wrong bisonoric reed on every active bar |
+| **Blind 6 BrPM Continuous Sine Control** | `45%` | `24%` | `46` | `68` | Continuous calm breathing without intentional stillness fails silent Rest bars |
 | **Zero-Camera Duet (`Keys 1–5` vs Hands-Off Col III)** | **`100%` vs `27%`** | — | — | — | Active column fingering beats the hands-off baseline by `+73 pts` across 25 real breath phrases |
 
 ### 3. Additional Windows Hardware Fixes (`live-sitting-v1`, 327.55 s @ 29.77 Hz)
@@ -67,7 +67,7 @@ Our first 4.0-second OLS detrending + adaptive `p95–p05` AGC processor had a s
 cp .env.example .env      # Optional SMARTSPECTRA_API_KEY (not required for Duet, Practice, or Replay)
 npm install
 npm --prefix web install
-npm run check             # 32/32 tests + 349-frame sample check + negative-control eval + Vite build
+npm run check             # 34/34 tests + 349-frame sample check + negative-control eval + Vite build
 
 # Zero-camera local bench & Duet challenge:
 node bridge/server.mjs --port 4299 --no-camera
@@ -79,11 +79,11 @@ node bridge/server.mjs --port 4299 --record recordings/live-etude.jsonl
 ## Repository layout
 
 ```text
-bridge/                 Zero-dependency signal physics (bellows-processor.mjs), 30 unit tests, local WS bridge
+bridge/                 Zero-dependency signal physics (bellows-processor.mjs), 28 unit tests, local WS bridge
 web/src/                React 19 + Vite + Web Audio musette concertina, Perforated Roll, Duet & Zero-Hand Etude
 scripts/                4-way negative-control evaluator (eval-bellows.mjs), sitting compiler & analyzer
 data/                   Privacy-safe numeric-only real Windows sitting windows & committed eval-results.json
-.github/workflows/      Zero-secret CI running all 32 tests, hardware hold benchmark, and production build
+.github/workflows/      Zero-secret CI running all 34 tests, hardware hold benchmark, and production build
 ```
 
 ## Consent, Privacy & Non-Medical Scope
