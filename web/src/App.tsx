@@ -81,6 +81,7 @@ export default function App() {
   const [scoreElapsedSec, setScoreElapsedSec] = useState(0);
   const [sessionClockSec, setSessionClockSec] = useState(0);
   const [replayProgressPct, setReplayProgressPct] = useState(0);
+  const [duetRunNonce, setDuetRunNonce] = useState(0);
 
   const [scrollPreviewUrl, setScrollPreviewUrl] = useState<string | null>(null);
   const [isExportingWav, setIsExportingWav] = useState(false);
@@ -140,7 +141,10 @@ export default function App() {
     selectedScoreRef.current = selectedScore;
   }, [selectedScore]);
 
-  const metrics = useMemo(() => computeSessionMetrics(samples), [samples]);
+  const metrics = useMemo(
+    () => computeSessionMetrics(samples, sourceMode === "duet"),
+    [samples, sourceMode]
+  );
 
   function getAudioEngine(): ConcertinaAudioEngine {
     if (!audioRef.current) {
@@ -318,6 +322,7 @@ export default function App() {
     controlModeRef.current = "keys-plus-breath";
     setControlMode("keys-plus-breath");
     setSourceMode("duet");
+    setDuetRunNonce((n) => n + 1);
   }
 
   async function enterReplay() {
@@ -353,6 +358,7 @@ export default function App() {
       ws.send(
         JSON.stringify({
           type: "start",
+          consent: true,
           cameraId: selectedCameraId || null,
           enableCardio: enableCardioOptIn,
           invertPolarity,
@@ -570,23 +576,67 @@ export default function App() {
           durationSec,
         });
 
-        let idx = 0;
+        // In Duet mode, compress dead silence gaps (> 2.0s, e.g. talking/rest stretches) down to
+        // a brief 0.5s lead-in before the next real breath phrase so gameplay stays lively.
+        const playbackIndices: number[] = [];
+        if (sourceMode === "duet") {
+          let i = 0;
+          while (i < frames.length) {
+            if (frames[i].bellowsDirection !== "turnaround") {
+              playbackIndices.push(i);
+              i += 1;
+            } else {
+              let j = i;
+              while (j < frames.length && frames[j].bellowsDirection === "turnaround") {
+                j += 1;
+              }
+              const runLen = j - i;
+              if (j >= frames.length) {
+                // Keep at most 2 trailing turnaround frames at end of recording
+                for (let k = i; k < Math.min(i + 2, j); k += 1) playbackIndices.push(k);
+              } else if (runLen > 8) {
+                // Keep 2 lead-in turnaround frames right before the next active stroke
+                for (let k = j - 2; k < j; k += 1) playbackIndices.push(k);
+              } else {
+                for (let k = i; k < j; k += 1) playbackIndices.push(k);
+              }
+              i = j;
+            }
+          }
+        } else {
+          for (let i = 0; i < frames.length; i += 1) playbackIndices.push(i);
+        }
+
+        let cursor = 0;
         timer = setInterval(() => {
-          const current = frames[idx];
-          const tVal = current.t ?? idx * 0.25;
+          if (sourceMode === "duet" && cursor >= playbackIndices.length) {
+            if (timer) clearInterval(timer);
+            timer = null;
+            audioRef.current?.silence();
+            setReplayProgressPct(100);
+            setEtudeFinalMetrics(computeSessionMetrics(samplesRef.current, true));
+            etudeRunStateRef.current = "complete";
+            setEtudeRunState("complete");
+            getAudioEngine().triggerKeyClick(mutedRef.current);
+            return;
+          }
+
+          const frameIdx = playbackIndices[cursor % playbackIndices.length];
+          const current = frames[frameIdx];
+          const tVal = Math.max(0, (current.t ?? frameIdx * 0.25) - firstT);
           scoreElapsedRef.current = tVal;
           setScoreElapsedSec(tVal);
-          setReplayProgressPct(((idx + 1) / frames.length) * 100);
-          if (current.blinkHold && !current.talking) {
+          setReplayProgressPct(((cursor + 1) / playbackIndices.length) * 100);
+          if (sourceMode === "replay" && current.blinkHold && !current.talking) {
             manualDroneRef.current = !manualDroneRef.current;
           }
           const col = resolveColumnForMode(current.reedColumn, tVal);
           const drone =
-            controlModeRef.current === "keys-plus-breath"
+            sourceMode === "duet" || controlModeRef.current === "keys-plus-breath"
               ? manualDroneRef.current
               : current.mouthCouplerActive || manualDroneRef.current;
           applyLiveFrame(current, col, drone);
-          idx = (idx + 1) % frames.length;
+          cursor = sourceMode === "duet" ? cursor + 1 : (cursor + 1) % playbackIndices.length;
         }, 250);
       })
       .catch(() => {
@@ -597,14 +647,20 @@ export default function App() {
       cancelled = true;
       if (timer) clearInterval(timer);
     };
-  }, [sourceMode]);
+  }, [sourceMode, duetRunNonce]);
 
   // Keyboard bindings for concertina columns (1-5 / A-G), Bellows (W/S/Up/Down), Drone (Space)
   useEffect(() => {
     if (sourceMode === "gate") return;
 
     function onKeyDown(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLSelectElement ||
+        e.target instanceof HTMLTextAreaElement
+      ) {
+        return;
+      }
       const key = e.key.toLowerCase();
       const colMap: Record<string, number> = {
         "1": 0,
@@ -623,6 +679,9 @@ export default function App() {
       } else if (key === "s" || e.key === "ArrowDown") {
         manualForceRef.current = "press";
       } else if (e.code === "Space" && !e.repeat) {
+        if (e.target instanceof HTMLButtonElement || e.target instanceof HTMLAnchorElement) {
+          return;
+        }
         e.preventDefault();
         manualDroneRef.current = !manualDroneRef.current;
       }
@@ -700,10 +759,11 @@ export default function App() {
 
   function handleChangeCameraId(id: string) {
     setSelectedCameraId(id);
-    if (sourceMode === "webcam" && wsRef.current && wsRef.current.readyState === 1) {
+    if (cameraConsent && sourceMode === "webcam" && wsRef.current && wsRef.current.readyState === 1) {
       wsRef.current.send(
         JSON.stringify({
           type: "start",
+          consent: true,
           cameraId: id || null,
           enableCardio: enableCardioOptIn,
           invertPolarity,
@@ -725,10 +785,12 @@ export default function App() {
   }
 
   function handleReconnectCamera() {
+    if (!cameraConsent) return;
     if (wsRef.current && wsRef.current.readyState === 1) {
       wsRef.current.send(
         JSON.stringify({
           type: "start",
+          consent: true,
           cameraId: selectedCameraId || null,
           enableCardio: enableCardioOptIn,
           invertPolarity,
@@ -789,7 +851,7 @@ export default function App() {
             BELLOWS
           </h1>
           <p className="hidden md:block type-sm text-[#98a9b8] truncate">
-            Bisonoric Anglo concertina driven by breathing, gaze, and mouth-vent reeds.
+            Bisonoric Anglo concertina driven by breath direction, silent holds, and ~1 s blink drone.
           </p>
         </div>
 
@@ -911,7 +973,13 @@ export default function App() {
                   setEtudeFinalMetrics(null);
                 }
               }}
-              onStartEtudeRun={startEtudeRun}
+              onStartEtudeRun={() => {
+                if (sourceMode === "duet") {
+                  void enterDuet();
+                } else {
+                  startEtudeRun();
+                }
+              }}
               onStopEtudeRun={stopEtudeRun}
               onTogglePhraseScore={setShowPhraseScore}
             />
@@ -931,6 +999,13 @@ export default function App() {
               enableCardioOptIn={enableCardioOptIn}
               replayMeta={replayMeta}
               replayProgressPct={replayProgressPct}
+              duetScorePct={
+                etudeRunState === "complete" && etudeFinalMetrics
+                  ? etudeFinalMetrics.phraseMatchPct
+                  : metrics.phraseMatchPct
+              }
+              duetComplete={sourceMode === "duet" && etudeRunState === "complete"}
+              onRestartDuet={() => void enterDuet()}
               isExportingWav={isExportingWav}
               blinkNotice={blinkNotice}
               onChangeControlMode={(nextMode) => {

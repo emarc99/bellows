@@ -494,9 +494,13 @@ async function main() {
     return enqueueOp(() => _startCaptureInner(config));
   }
 
+  const allowedOrigins = new Set(
+    [opts.port, 5173].flatMap((p) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`])
+  );
+
   const server = http.createServer((req, res) => {
     const reqOrigin = req.headers.origin || "";
-    if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(reqOrigin)) {
+    if (allowedOrigins.has(reqOrigin)) {
       res.setHeader("Access-Control-Allow-Origin", reqOrigin);
       res.setHeader("Vary", "Origin");
     }
@@ -539,7 +543,10 @@ async function main() {
     );
   });
 
-  const wss = new WebSocketServer({ server });
+  const wss = new WebSocketServer({
+    server,
+    verifyClient: ({ origin }) => Boolean(origin && allowedOrigins.has(origin)),
+  });
 
   wss.on("connection", (ws) => {
     clients.add(ws);
@@ -572,23 +579,25 @@ async function main() {
         prevCalibrated = false;
         broadcast(buildStatusPayload());
       } else if (msg?.type === "start") {
+        if (msg.consent !== true) {
+          ws.send(
+            JSON.stringify({
+              type: "error",
+              code: "consent_required",
+              error: "Explicit camera consent is required before starting live capture.",
+            })
+          );
+          return;
+        }
         retryCount = 0;
         await startCapture({
-          cameraId: msg.cameraId || null,
-          filePath: msg.filePath || null,
+          cameraId: typeof msg.cameraId === "string" && msg.cameraId ? msg.cameraId : null,
+          filePath: null,
           enableCardio: Boolean(msg.enableCardio),
           invertPolarity: msg.invertPolarity,
         });
       } else if (msg?.type === "stop") {
         await stopCapture("client_stop");
-      } else if (msg?.type === "record_start") {
-        const outPath = startRecording(msg.filename);
-        ws.send(JSON.stringify({ type: "ack", action: "record_start", ok: true, path: outPath }));
-        broadcast(buildStatusPayload());
-      } else if (msg?.type === "record_stop") {
-        const summary = await stopRecording();
-        ws.send(JSON.stringify({ type: "ack", action: "record_stop", ok: true, ...summary }));
-        broadcast(buildStatusPayload());
       }
     });
 

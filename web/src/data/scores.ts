@@ -316,7 +316,10 @@ export interface SessionSummaryMetrics {
   badges: string[];
 }
 
-export function computeSessionMetrics(samples: readonly ScrollSample[]): SessionSummaryMetrics {
+export function computeSessionMetrics(
+  samples: readonly ScrollSample[],
+  duetFingerOnly = false
+): SessionSummaryMetrics {
   if (samples.length === 0) {
     return {
       flowCoherencePct: 0,
@@ -390,12 +393,20 @@ export function computeSessionMetrics(samples: readonly ScrollSample[]): Session
   const diaphragmAvgPct = Math.round((diaphragmSum / samples.length) * 100);
   const badges: string[] = [];
 
-  if (drawFrames >= 4 && flowCoherencePct >= 72) badges.push("Silken Draw");
-  if (silentHoldPct !== null && silentHoldPct >= 85) badges.push("Silent Rest");
-  if (phraseMatchPct !== null && phraseMatchPct >= 70) badges.push("Etude Keeper");
-  if (cleanTurnarounds >= 1) badges.push("Clean Reversal");
-  if (droneFrames >= 4) badges.push("Drone Anchor");
-  if (pressFrames >= 4 && drawFrames >= 4 && badges.length === 0) badges.push("First Phrase");
+  if (duetFingerOnly) {
+    if (phraseMatchPct !== null && phraseMatchPct >= 70) {
+      badges.push("Duet Keeper");
+    } else if (phraseMatchPct !== null && phraseMatchPct > 27 && guidedEvaluated >= 25) {
+      badges.push("Beat Baseline");
+    }
+  } else {
+    if (drawFrames >= 4 && flowCoherencePct >= 72) badges.push("Silken Draw");
+    if (silentHoldPct !== null && silentHoldPct >= 85) badges.push("Silent Rest");
+    if (phraseMatchPct !== null && phraseMatchPct >= 70) badges.push("Etude Keeper");
+    if (cleanTurnarounds >= 1) badges.push("Clean Reversal");
+    if (droneFrames >= 4) badges.push("Drone Anchor");
+    if (pressFrames >= 4 && drawFrames >= 4 && badges.length === 0) badges.push("First Phrase");
+  }
 
   return {
     flowCoherencePct,

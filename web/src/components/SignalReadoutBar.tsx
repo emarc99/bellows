@@ -30,6 +30,9 @@ interface SignalReadoutBarProps {
   richChord: boolean;
   replayMeta: ReplayMetadata | null;
   replayProgressPct: number;
+  duetScorePct?: number | null;
+  duetComplete?: boolean;
+  onRestartDuet?: () => void;
   isExportingWav: boolean;
   blinkNotice?: { label: string; kind: "quick" | "hold" } | null;
   onChangeControlMode: (mode: ControlMode) => void;
@@ -59,6 +62,9 @@ export function SignalReadoutBar({
   richChord,
   replayMeta,
   replayProgressPct,
+  duetScorePct,
+  duetComplete,
+  onRestartDuet,
   isExportingWav,
   blinkNotice,
   onChangeControlMode,
@@ -147,25 +153,64 @@ export function SignalReadoutBar({
 
       {(sourceMode === "replay" || sourceMode === "duet") && (
         <div className="space-y-2.5 border-b border-[#22364a] pb-5">
-          <div className="flex items-center justify-between type-sm tabular">
-            <span className="font-semibold text-[#f1f4f6]">
-              {sourceMode === "duet" ? "Duet against recorded breath" : "Recorded sitting replay"}
-            </span>
-            <span className="font-semibold text-[#2ec4a6]">{Math.round(replayProgressPct)}%</span>
-          </div>
-          <div className="h-2 rounded-full bg-[#0a121a] overflow-hidden">
-            <div
-              className="h-full bg-[#2ec4a6] transition-[width] duration-200 ease-out"
-              style={{ width: `${Math.min(100, Math.max(0, replayProgressPct))}%` }}
-            />
-          </div>
-          <p className="type-sm text-[#98a9b8] tabular">
-            {sourceMode === "duet"
-              ? `Real SmartSpectra breath (${replayMeta?.frameCount ?? "..."} keyframes, 25 phrases) drives the bellows. Press keys 1 to 5 to match the target column and beat the 27% hands-off baseline.`
-              : `Streaming ${replayMeta?.frameCount ?? "..."} keyframes${
-                  replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""
-                } from a real Windows SmartSpectra sitting across five reed columns, mouth vent, speech locks, and pulse gating.`}
-          </p>
+          {sourceMode === "duet" ? (
+            <>
+              <div className="flex items-center justify-between type-sm tabular">
+                <span className="font-semibold text-[#f1f4f6]">Duet score</span>
+                <span
+                  className={`font-semibold ${
+                    (duetScorePct ?? 0) > 27 ? "text-[#2ec4a6]" : "text-[#dba041]"
+                  }`}
+                >
+                  {duetScorePct !== null && duetScorePct !== undefined ? `${duetScorePct}%` : "—"} ·
+                  baseline 27%
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs tabular text-[#98a9b8]">
+                <span>{duetComplete ? "Duet complete" : "Playback progress"}</span>
+                <span>{Math.round(replayProgressPct)}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-[#0a121a] overflow-hidden">
+                <div
+                  className="h-full bg-[#2ec4a6] transition-[width] duration-200 ease-out"
+                  style={{ width: `${Math.min(100, Math.max(0, replayProgressPct))}%` }}
+                />
+              </div>
+              <p className="type-sm text-[#98a9b8] tabular">
+                Real SmartSpectra breath drives the bellows (long pauses trimmed). Press keys 1 to 5
+                to match each target column and beat the 27% hands-off baseline.
+              </p>
+              {duetComplete && onRestartDuet && (
+                <button
+                  type="button"
+                  onClick={onRestartDuet}
+                  className="w-full rounded-lg bg-[#dba041] px-3 py-2 type-sm font-semibold text-[#0d161f] hover:bg-[#e7b25a] cursor-pointer"
+                >
+                  Play duet again
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="flex items-center justify-between type-sm tabular">
+                <span className="font-semibold text-[#f1f4f6]">Recorded sitting replay</span>
+                <span className="font-semibold text-[#2ec4a6]">
+                  {Math.round(replayProgressPct)}%
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#0a121a] overflow-hidden">
+                <div
+                  className="h-full bg-[#2ec4a6] transition-[width] duration-200 ease-out"
+                  style={{ width: `${Math.min(100, Math.max(0, replayProgressPct))}%` }}
+                />
+              </div>
+              <p className="type-sm text-[#98a9b8] tabular">
+                Streaming {replayMeta?.frameCount ?? "..."} keyframes
+                {replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""} from a real Windows
+                SmartSpectra sitting across five reed columns and pulse gating.
+              </p>
+            </>
+          )}
         </div>
       )}
 

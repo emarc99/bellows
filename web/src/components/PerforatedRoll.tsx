@@ -61,6 +61,7 @@ export function PerforatedRoll({
   const targetCol = currentSlot ? REED_COLUMNS[currentSlot.column] : null;
   const runElapsedClamped = Math.min(totalCycleSec, Math.max(0, scoreElapsedSec));
   const summaryMetrics = etudeRunState === "complete" && etudeFinalMetrics ? etudeFinalMetrics : metrics;
+  const isDuet = selectedScore.id === "recorded-breath-duet";
 
   return (
     <section className="space-y-4">
@@ -164,20 +165,30 @@ export function PerforatedRoll({
         <div className="rounded-lg border border-[#2ec4a6]/55 bg-[#13212f] px-3.5 py-3 flex flex-wrap items-center justify-between gap-3 type-sm tabular">
           <div className="space-y-0.5">
             <div className="font-semibold text-[#f1f4f6]">
-              {selectedScore.title} complete ({Math.round(totalCycleSec)}s · {slots.length} bars)
+              {selectedScore.title} complete ({slots.length} {isDuet ? "real breath phrases" : `bars · ${Math.round(totalCycleSec)}s`})
             </div>
             <div className="text-[#98a9b8]">
-              Etude score{" "}
+              {isDuet ? "Duet score" : "Etude score"}{" "}
               <strong className="text-[#2ec4a6]">{summaryMetrics.phraseMatchPct ?? 0}%</strong>
-              {summaryMetrics.silentHoldPct !== null && (
+              {isDuet ? (
                 <>
                   {" "}
-                  · Rest silence{" "}
-                  <strong className="text-[#dba041]">{summaryMetrics.silentHoldPct}%</strong>
+                  · Hands-off baseline <strong className="text-[#dba041]">27%</strong>
                 </>
-              )}{" "}
-              · Wrong reeds <strong className="text-[#f1f4f6]">{summaryMetrics.wrongReedCount}</strong>{" "}
-              · Hold leaks <strong className="text-[#f1f4f6]">{summaryMetrics.holdLeakCount}</strong>
+              ) : (
+                <>
+                  {summaryMetrics.silentHoldPct !== null && (
+                    <>
+                      {" "}
+                      · Rest silence{" "}
+                      <strong className="text-[#dba041]">{summaryMetrics.silentHoldPct}%</strong>
+                    </>
+                  )}{" "}
+                  · Wrong reeds{" "}
+                  <strong className="text-[#f1f4f6]">{summaryMetrics.wrongReedCount}</strong> · Hold
+                  leaks <strong className="text-[#f1f4f6]">{summaryMetrics.holdLeakCount}</strong>
+                </>
+              )}
             </div>
           </div>
           <button
@@ -185,7 +196,7 @@ export function PerforatedRoll({
             onClick={onStartEtudeRun}
             className="rounded-lg bg-[#dba041] px-3 py-1.5 font-semibold text-[#0d161f] hover:bg-[#e7b25a] cursor-pointer"
           >
-            Play again
+            {isDuet ? "Play duet again" : "Play again"}
           </button>
         </div>
       ) : !selectedScore.isFreeBench && !isGuidedActive ? (
@@ -225,7 +236,17 @@ export function PerforatedRoll({
                   : ` · ${currentSlot.direction === "draw" ? targetCol.drawNote : targetCol.pressNote}`}
               </span>
               <span className="text-[#98a9b8]">·</span>
-              {currentSlot.direction === "hold" ? (
+              {isDuet ? (
+                currentSlot.direction === "hold" || activeDirection === "turnaround" ? (
+                  <span className="font-semibold text-[#98a9b8]">Turnaround pause</span>
+                ) : activeColumn === currentSlot.column ? (
+                  <span className="font-semibold text-[#2ec4a6]">Column matched</span>
+                ) : (
+                  <span className="font-semibold text-[#eb684b]">
+                    Press key {currentSlot.column + 1} ({targetCol.roman})
+                  </span>
+                )
+              ) : currentSlot.direction === "hold" ? (
                 <span
                   className="font-semibold"
                   style={{
@@ -240,16 +261,24 @@ export function PerforatedRoll({
                 <span
                   className="font-semibold"
                   style={{
-                    color: activeDirection === currentSlot.direction ? "#2ec4a6" : "#98a9b8",
+                    color:
+                      activeDirection === currentSlot.direction &&
+                      activeColumn === currentSlot.column
+                        ? "#2ec4a6"
+                        : activeDirection === currentSlot.direction
+                          ? "#dba041"
+                          : "#98a9b8",
                   }}
                 >
-                  {activeDirection === currentSlot.direction
+                  {activeDirection === currentSlot.direction && activeColumn === currentSlot.column
                     ? "Reed matched"
-                    : activeDirection === "turnaround"
-                      ? currentSlot.direction === "draw"
-                        ? "Inhale now"
-                        : "Exhale now"
-                      : "Reverse breath"}
+                    : activeDirection === currentSlot.direction
+                      ? `Press key ${currentSlot.column + 1} (${targetCol.roman})`
+                      : activeDirection === "turnaround"
+                        ? currentSlot.direction === "draw"
+                          ? "Inhale now"
+                          : "Exhale now"
+                        : "Reverse breath"}
                 </span>
               )}
             </div>
@@ -461,7 +490,7 @@ export function PerforatedRoll({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {summaryMetrics.phraseMatchPct !== null && (
               <span>
-                Etude score{" "}
+                {isDuet ? "Duet score" : "Etude score"}{" "}
                 <strong className="text-[#2ec4a6]">{summaryMetrics.phraseMatchPct}%</strong>
               </span>
             )}

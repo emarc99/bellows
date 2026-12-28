@@ -35,9 +35,9 @@ flowchart TD
     GazeCol --> Synth
 ```
 
-## D-Major Bisonoric Reed Tuning
+## D Folk / Mixolydian Bisonoric Reed Tuning
 
-Paired steel reeds (`+4.5` cents musette shimmer, `390 Hz` mahogany body formant, optional **Open Dyad** harmony reed, and `D3 + A3` fifth drone valve):
+Paired steel reeds (`+4.5` cents musette shimmer, `390 Hz` mahogany body formant, optional **Open Dyad** harmony reed, and `D3 + A3` fifth drone valve — Column IV Draw includes `C5` natural):
 
 | Reed Column | Key / Auto-Etude | Inhale (`DRAW`) | Exhale (`PRESS`) |
 | --- | --- | --- | --- |
@@ -50,7 +50,7 @@ Paired steel reeds (`+4.5` cents musette shimmer, `390 Hz` mahogany body formant
 
 ## Real Hardware Benchmarks & Negative Controls (`npm run eval`)
 
-Every benchmark below is reproduced from committed numeric-only trace windows (`data/live-sitting-v2-breath-holds.jsonl`, `data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`) in CI with zero secrets (`node scripts/eval-bellows.mjs`), alongside offline & live analysis across seven Windows webcam sittings (`live-sitting-v1` through `v7`, `90,137` frames at `~30 Hz`).
+Every hardware breath-hold benchmark below is reproduced from committed numeric-only trace windows (`data/live-sitting-v2-breath-holds.jsonl`, `data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`) in CI with zero secrets (`node scripts/eval-bellows.mjs`). Additional tuning figures from `live-sitting-v3` through `v7` (`90,137` total frames across 7 sittings at `~30 Hz`) come from local numeric recordings kept out of the public repo.
 
 ![Seven live Windows webcam sittings exposed and fixed five hardware signal failures](docs/visuals/02_bellows_hardware_fixes_before_after.png)
 
@@ -67,12 +67,14 @@ The initial `4.0 s` OLS detrender + adaptive `p95–p05` AGC kept the prior fall
 
 ### 2. Harbor Watch Etude & Duet Negative-Control Ablation (`data/eval-results.json`)
 
+Rows 1–3 run deterministic synthetic breath traces against the live `BellowsProcessor` to prove the scoring rules reject wrong-direction and continuous breathing; row 4 runs a perfect-key script against the `349` real recorded keyframes vs. a hands-off fixed Column III baseline:
+
 | Condition | Etude / Duet Score | Rest Silence | Wrong Reeds | Hold Leaks | What It Proves |
 | --- | ---: | ---: | ---: | ---: | --- |
-| **Intentional Bisonoric Phrasing** (30 s, 9 bars) | **`100%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
-| **Inverted-Phase Negative Control** (half-cycle shift) | `19%` | `100%` | `375` | `0` | Reversing breath direction sounds the wrong reed on every active bar |
-| **Blind 6 BrPM Continuous Sine Control** | `52%` | `24%` | `12` | `68` | Calm breathing without intentional stillness fails silent Rest bars |
-| **Zero-Camera Duet (`Keys 1–5` vs Hands-Off Col III)** | **`100%` vs `27%`** | — | — | — | Active column fingering beats the hands-off baseline by `+73 pts` across 25 real breath phrases |
+| **Intentional Bisonoric Phrasing** (synthetic, 30 s, 9 bars) | **`100%`** | **`100%`** | **`0`** | **`0`** | Inhale on Draw, exhale on Press, and stillness on Rest all register cleanly |
+| **Inverted-Phase Negative Control** (synthetic, half-cycle shift) | `19%` | `100%` | `375` | `0` | Reversing breath direction sounds the wrong reed on every active bar |
+| **Blind 6 BrPM Continuous Sine Control** (synthetic) | `52%` | `24%` | `12` | `68` | Calm breathing without intentional stillness fails silent Rest bars |
+| **Zero-Camera Duet (Perfect-key script vs. Hands-Off Col III)** | **`100%` vs `27%`** | — | — | — | Active column fingering beats the hands-off baseline by `+73 pts` across 25 real breath phrases |
 
 ### 3. Additional Live Hardware Fixes (`v1` through `v7`, 90,137 frames)
 
@@ -92,8 +94,8 @@ npm run check             # 35/35 tests + 349-frame sample check + negative-cont
 # Zero-camera local bench & Duet challenge:
 node bridge/server.mjs --port 4299 --no-camera
 
-# Live Windows webcam capture (with optional numeric-only JSONL logging):
-node bridge/server.mjs --port 4299 --record recordings/live-etude.jsonl
+# Live Windows webcam capture (requires opt-in consent in browser):
+npm start
 ```
 
 ## Key Files & Repository Layout
