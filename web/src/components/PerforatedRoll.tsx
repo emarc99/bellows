@@ -21,6 +21,7 @@ interface PerforatedRollProps {
   metrics: SessionSummaryMetrics;
   activeColumn: number;
   activeDirection: BellowsDirection;
+  lockedLabel?: string;
   onSelectScore: (scoreId: string) => void;
   onStartEtudeRun: () => void;
   onStopEtudeRun: () => void;
@@ -40,6 +41,7 @@ export function PerforatedRoll({
   metrics,
   activeColumn,
   activeDirection,
+  lockedLabel,
   onSelectScore,
   onStartEtudeRun,
   onStopEtudeRun,
@@ -114,11 +116,11 @@ export function PerforatedRoll({
 
       {/* Connected segmented tab bar (or locked Duet banner when playing against recorded sitting) */}
       <div className="space-y-2">
-        {selectedScore.id === "recorded-breath-duet" ? (
+        {selectedScore.id === "recorded-breath-duet" || lockedLabel ? (
           <div className="rounded-lg border border-[#dba041]/55 bg-[#13212f] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 type-sm">
             <span className="font-semibold text-[#f1f4f6]">{selectedScore.title}</span>
             <span className="text-[#dba041] tabular">
-              {selectedScore.slots.length} real breath phrases
+              {lockedLabel ?? `${selectedScore.slots.length} real breath phrases`}
             </span>
           </div>
         ) : (
@@ -196,7 +198,7 @@ export function PerforatedRoll({
             onClick={onStartEtudeRun}
             className="rounded-lg bg-[#dba041] px-3 py-1.5 font-semibold text-[#0d161f] hover:bg-[#e7b25a] cursor-pointer"
           >
-            {isDuet ? "Play duet again" : "Play again"}
+            {isDuet ? "Play duet again" : lockedLabel ? "Watch again" : "Play again"}
           </button>
         </div>
       ) : !selectedScore.isFreeBench && !isGuidedActive ? (

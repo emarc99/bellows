@@ -81,7 +81,7 @@ export default function App() {
   const [scoreElapsedSec, setScoreElapsedSec] = useState(0);
   const [sessionClockSec, setSessionClockSec] = useState(0);
   const [replayProgressPct, setReplayProgressPct] = useState(0);
-  const [duetRunNonce, setDuetRunNonce] = useState(0);
+  const [playbackNonce, setPlaybackNonce] = useState(0);
 
   const [scrollPreviewUrl, setScrollPreviewUrl] = useState<string | null>(null);
   const [isExportingWav, setIsExportingWav] = useState(false);
@@ -118,10 +118,8 @@ export default function App() {
 
   const selectedScore = useMemo(() => {
     if (sourceMode === "duet" && duetScore) return duetScore;
-    // A replayed sitting never performed the Etude, so it must not be scored against it.
-    if (sourceMode === "replay") {
-      return CONCERTINA_SCORES.find((s) => s.isFreeBench) ?? CONCERTINA_SCORES[0];
-    }
+    // The replayed take was a live run of Harbor Watch, so it is scored against that Etude only.
+    if (sourceMode === "replay") return CONCERTINA_SCORES[0];
     return CONCERTINA_SCORES.find((s) => s.id === selectedScoreId) ?? CONCERTINA_SCORES[0];
   }, [sourceMode, duetScore, selectedScoreId]);
 
@@ -147,8 +145,8 @@ export default function App() {
 
   const metrics = useMemo(() => {
     const computed = computeSessionMetrics(samples, sourceMode === "duet");
-    // No badges for input the player didn't make (auto-breathe demo or recorded replay).
-    const unplayed = sourceMode === "replay" || (sourceMode === "practice" && autoBreathe);
+    // No badges for input the player didn't make (the auto-breathe demo).
+    const unplayed = sourceMode === "practice" && autoBreathe;
     return unplayed ? { ...computed, badges: [] } : computed;
   }, [samples, sourceMode, autoBreathe]);
 
@@ -174,7 +172,12 @@ export default function App() {
     return manualColumnRef.current;
   }
 
-  function applyLiveFrame(next: BellowsSignalFrame, forceCol?: number, forceDrone?: boolean) {
+  function applyLiveFrame(
+    next: BellowsSignalFrame,
+    forceCol?: number,
+    forceDrone?: boolean,
+    atMs?: number
+  ) {
     const effCol = forceCol ?? next.reedColumn;
     const effDrone = forceDrone ?? next.mouthCouplerActive;
     const effRichChord = richChordRef.current;
@@ -196,7 +199,8 @@ export default function App() {
       muted: mutedRef.current,
     });
 
-    const nowMs = Date.now();
+    // Replays pass the recorded frame time, so scoring samples the same frames on every run.
+    const nowMs = atMs ?? Date.now();
     const clockSec = Number(((nowMs - sessionStartMsRef.current) / 1000).toFixed(2));
     setSessionClockSec(clockSec);
     perfFramesRef.current.push({
@@ -332,7 +336,7 @@ export default function App() {
     controlModeRef.current = "keys-plus-breath";
     setControlMode("keys-plus-breath");
     setSourceMode("duet");
-    setDuetRunNonce((n) => n + 1);
+    setPlaybackNonce((n) => n + 1);
   }
 
   async function enterReplay() {
@@ -344,6 +348,7 @@ export default function App() {
     controlModeRef.current = "zero-hand-etude";
     setControlMode("zero-hand-etude");
     setSourceMode("replay");
+    setPlaybackNonce((n) => n + 1);
   }
 
   async function enterWebcam() {
@@ -550,9 +555,70 @@ export default function App() {
     };
   }, []);
 
-  // Replay & Duet 4Hz Recorded Sitting loop
+  // Live take replay: my real 30 s Harbor Watch run, played at its recorded timing and scored
+  // exactly like the live camera run.
   useEffect(() => {
-    if (sourceMode !== "replay" && sourceMode !== "duet") return;
+    if (sourceMode !== "replay") return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    fetch("/etude-take.json")
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        const frames = (data.frames ?? []) as Partial<BellowsSignalFrame>[];
+        if (frames.length === 0) return;
+        const etude = CONCERTINA_SCORES[0];
+        const totalSec = etude.slots.reduce((sum, slot) => sum + slot.durationSec, 0);
+        setReplayMeta({
+          source: String(data.source ?? "Recorded live Etude take"),
+          kind: String(data.kind ?? "recorded_live_etude_take"),
+          frameCount: frames.length,
+          durationSec: totalSec,
+        });
+
+        const startMs = Date.now();
+        sessionStartMsRef.current = startMs;
+        let next = 0;
+        timer = setInterval(() => {
+          const elapsed = (Date.now() - startMs) / 1000;
+          while (next < frames.length && (frames[next].t ?? 0) <= Math.min(elapsed, totalSec)) {
+            const f = frames[next];
+            next += 1;
+            const tVal = f.t ?? 0;
+            scoreElapsedRef.current = tVal;
+            if (f.blinkHold && !f.talking) manualDroneRef.current = !manualDroneRef.current;
+            const col = getSlotAtTime(etude, tVal)?.slot.column ?? manualColumnRef.current;
+            const merged = { ...NEUTRAL_FRAME, ...f, pulseRate: null, pulseConfidence: 0 };
+            const drone = Boolean(f.mouthCouplerActive) || manualDroneRef.current;
+            applyLiveFrame(merged, col, drone, startMs + tVal * 1000);
+          }
+          setScoreElapsedSec(Math.min(elapsed, totalSec));
+          setReplayProgressPct(Math.min(100, (elapsed / totalSec) * 100));
+          if (elapsed >= totalSec) {
+            if (timer) clearInterval(timer);
+            timer = null;
+            audioRef.current?.silence();
+            setEtudeFinalMetrics(computeSessionMetrics(samplesRef.current));
+            etudeRunStateRef.current = "complete";
+            setEtudeRunState("complete");
+            getAudioEngine().triggerKeyClick(mutedRef.current);
+          }
+        }, 30);
+      })
+      .catch(() => {
+        // Ignore fetch abort on quick mode switch
+      });
+
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [sourceMode, playbackNonce]);
+
+  // Recorded Breath Duet: 4 Hz sitting loop
+  useEffect(() => {
+    if (sourceMode !== "duet") return;
     let cancelled = false;
     let timer: ReturnType<typeof setInterval> | null = null;
 
@@ -563,11 +629,9 @@ export default function App() {
         const frames = (data.frames ?? []) as BellowsSignalFrame[];
         if (frames.length === 0) return;
 
-        if (sourceMode === "duet") {
-          const built = buildDuetScoreFromFrames(frames);
-          selectedScoreRef.current = built;
-          setDuetScore(built);
-        }
+        const built = buildDuetScoreFromFrames(frames);
+        selectedScoreRef.current = built;
+        setDuetScore(built);
 
         const firstT = Number(frames[0]?.t ?? 0);
         const lastT = Number(frames[frames.length - 1]?.t ?? firstT);
@@ -589,37 +653,33 @@ export default function App() {
         // In Duet mode, compress dead silence gaps (> 2.0s, e.g. talking/rest stretches) down to
         // a brief 0.5s lead-in before the next real breath phrase so gameplay stays lively.
         const playbackIndices: number[] = [];
-        if (sourceMode === "duet") {
-          let i = 0;
-          while (i < frames.length) {
-            if (frames[i].bellowsDirection !== "turnaround") {
-              playbackIndices.push(i);
-              i += 1;
-            } else {
-              let j = i;
-              while (j < frames.length && frames[j].bellowsDirection === "turnaround") {
-                j += 1;
-              }
-              const runLen = j - i;
-              if (j >= frames.length) {
-                // Keep at most 2 trailing turnaround frames at end of recording
-                for (let k = i; k < Math.min(i + 2, j); k += 1) playbackIndices.push(k);
-              } else if (runLen > 8) {
-                // Keep 2 lead-in turnaround frames right before the next active stroke
-                for (let k = j - 2; k < j; k += 1) playbackIndices.push(k);
-              } else {
-                for (let k = i; k < j; k += 1) playbackIndices.push(k);
-              }
-              i = j;
+        let i = 0;
+        while (i < frames.length) {
+          if (frames[i].bellowsDirection !== "turnaround") {
+            playbackIndices.push(i);
+            i += 1;
+          } else {
+            let j = i;
+            while (j < frames.length && frames[j].bellowsDirection === "turnaround") {
+              j += 1;
             }
+            const runLen = j - i;
+            if (j >= frames.length) {
+              // Keep at most 2 trailing turnaround frames at end of recording
+              for (let k = i; k < Math.min(i + 2, j); k += 1) playbackIndices.push(k);
+            } else if (runLen > 8) {
+              // Keep 2 lead-in turnaround frames right before the next active stroke
+              for (let k = j - 2; k < j; k += 1) playbackIndices.push(k);
+            } else {
+              for (let k = i; k < j; k += 1) playbackIndices.push(k);
+            }
+            i = j;
           }
-        } else {
-          for (let i = 0; i < frames.length; i += 1) playbackIndices.push(i);
         }
 
         let cursor = 0;
         timer = setInterval(() => {
-          if (sourceMode === "duet" && cursor >= playbackIndices.length) {
+          if (cursor >= playbackIndices.length) {
             if (timer) clearInterval(timer);
             timer = null;
             audioRef.current?.silence();
@@ -631,26 +691,20 @@ export default function App() {
             return;
           }
 
-          const frameIdx = playbackIndices[cursor % playbackIndices.length];
+          const frameIdx = playbackIndices[cursor];
           const current = frames[frameIdx];
           const tVal = Math.max(0, (current.t ?? frameIdx * 0.25) - firstT);
           scoreElapsedRef.current = tVal;
           setScoreElapsedSec(tVal);
           setReplayProgressPct(((cursor + 1) / playbackIndices.length) * 100);
-          if (sourceMode === "replay" && current.blinkHold && !current.talking) {
-            manualDroneRef.current = !manualDroneRef.current;
-          }
-          const col =
-            sourceMode === "replay"
-              ? current.reedColumn
-              : resolveColumnForMode(current.reedColumn, tVal);
-          const drone =
-            sourceMode === "duet" || controlModeRef.current === "keys-plus-breath"
-              ? manualDroneRef.current
-              : current.mouthCouplerActive || manualDroneRef.current;
+          const col = resolveColumnForMode(current.reedColumn, tVal);
           // The player never opted into the recorded sitter's pulse, so don't show or export it.
-          applyLiveFrame({ ...current, pulseRate: null, pulseConfidence: 0 }, col, drone);
-          cursor = sourceMode === "duet" ? cursor + 1 : (cursor + 1) % playbackIndices.length;
+          applyLiveFrame(
+            { ...current, pulseRate: null, pulseConfidence: 0 },
+            col,
+            manualDroneRef.current
+          );
+          cursor += 1;
         }, 250);
       })
       .catch(() => {
@@ -661,7 +715,7 @@ export default function App() {
       cancelled = true;
       if (timer) clearInterval(timer);
     };
-  }, [sourceMode, duetRunNonce]);
+  }, [sourceMode, playbackNonce]);
 
   // Keyboard bindings for concertina columns (1-5 / A-G), Bellows (W/S/Up/Down), Drone (Space)
   useEffect(() => {
@@ -855,7 +909,7 @@ export default function App() {
         : sourceMode === "duet"
           ? "Duet challenge"
           : sourceMode === "replay"
-            ? "Recorded replay"
+            ? "Live take replay"
             : "Live camera";
 
   return (
@@ -933,7 +987,7 @@ export default function App() {
               })()}
               caption={
                 sourceMode === "replay"
-                  ? "Recorded sitting: columns follow the recorded gaze"
+                  ? "My live take: the Etude steps the buttons, my recorded breath plays them"
                   : undefined
               }
               isEtudeAutoStepping={
@@ -987,6 +1041,7 @@ export default function App() {
               metrics={metrics}
               activeColumn={frame.reedColumn}
               activeDirection={frame.bellowsDirection}
+              lockedLabel={sourceMode === "replay" ? "My live 30 s take" : undefined}
               onSelectScore={(nextId) => {
                 setSelectedScoreId(nextId);
                 const picked = CONCERTINA_SCORES.find((s) => s.id === nextId);
@@ -1004,6 +1059,8 @@ export default function App() {
               onStartEtudeRun={() => {
                 if (sourceMode === "duet") {
                   void enterDuet();
+                } else if (sourceMode === "replay") {
+                  void enterReplay();
                 } else {
                   startEtudeRun();
                 }

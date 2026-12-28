@@ -68,7 +68,7 @@ export function ConsentGate({
               <span>Practice and replay bench</span>
             </h3>
             <p className="type-sm text-[#98a9b8]">
-              Test the 30-second Harbor Watch Etude with W and S keys, pointer-dragged pleats, or inspect the raw 349-keyframe Windows sitting hands-off.
+              Try the 30-second Harbor Watch Etude with W and S keys or dragged pleats, or watch my real 30-second live take play it and get scored.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -84,7 +84,7 @@ export function ConsentGate({
               onClick={onEnterReplay}
               className="rounded-lg border border-[#22364a] bg-[#18293a] px-3 py-2.5 type-sm font-semibold text-[#f1f4f6] hover:border-[#2ec4a6] transition-[background-color,border-color,color] duration-150 ease-out cursor-pointer"
             >
-              Watch sitting
+              Watch my take
             </button>
           </div>
         </div>

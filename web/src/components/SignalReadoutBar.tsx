@@ -193,7 +193,7 @@ export function SignalReadoutBar({
           ) : (
             <>
               <div className="flex items-center justify-between type-sm tabular">
-                <span className="font-semibold text-[#f1f4f6]">Recorded sitting replay</span>
+                <span className="font-semibold text-[#f1f4f6]">My live take, replayed</span>
                 <span className="font-semibold text-[#2ec4a6]">
                   {Math.round(replayProgressPct)}%
                 </span>
@@ -205,9 +205,9 @@ export function SignalReadoutBar({
                 />
               </div>
               <p className="type-sm text-[#98a9b8] tabular">
-                Streaming {replayMeta?.frameCount ?? "..."} keyframes
-                {replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""} from a real Windows
-                SmartSpectra sitting across five reed columns.
+                {replayMeta?.frameCount ?? "..."} recorded SmartSpectra frames from my live 30-second
+                Harbor Watch run, at their original timing and scored the same way. It scored 87% on
+                camera.
               </p>
             </>
           )}
@@ -375,6 +375,7 @@ export function SignalReadoutBar({
 
       {/* Connected segmented controls */}
       <div className="space-y-3 border-t border-[#22364a] pt-4">
+        {sourceMode !== "replay" && (
         <div className="space-y-1.5">
           <span className="block type-sm text-[#98a9b8]">Column control</span>
           <div
@@ -430,6 +431,7 @@ export function SignalReadoutBar({
             </p>
           )}
         </div>
+        )}
 
         <div className="space-y-1.5">
           <span className="block type-sm text-[#98a9b8]">Reed voicing</span>
