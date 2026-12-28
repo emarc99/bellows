@@ -124,9 +124,9 @@ export function ConsentGate({
             className="mt-1 h-4 w-4 accent-[#2ec4a6] cursor-pointer shrink-0"
           />
           <span className="type-body text-[#f1f4f6]">
-            Enable local webcam sensing.{" "}
+            Enable local webcam sensing (18+ only).{" "}
             <span className="text-[#98a9b8]">
-              Allows SmartSpectra to read chest breathing, blink hold, mouth aperture, talking state, and coarse gaze locally while this session is active. Pressing Esc or closing stops the camera immediately.
+              Allows SmartSpectra to read chest breathing, blink hold, mouth aperture, and optional coarse gaze locally while this session is active. Pressing Esc or closing stops the camera immediately.
             </span>
           </span>
         </label>
@@ -160,9 +160,9 @@ export function ConsentGate({
         </div>
 
         <div className="space-y-2 max-w-[60ch]">
-          <h3 className="type-body font-semibold text-[#f1f4f6]">Presage §7.4 and non-medical scope</h3>
+          <h3 className="type-body font-semibold text-[#f1f4f6]">Presage §7.4, AI Insights &amp; non-medical scope</h3>
           <p className="type-sm text-[#98a9b8]">
-            BELLOWS sets enableTelemetry to false, never calls requestInsight(), and requests faceMetrics and breathingMetrics only unless optical pulse is ticked above. Per Presage §7.4, the SDK still transmits short derived numeric summaries (never raw video) to Presage when live capture is active.
+            BELLOWS sets enableTelemetry to false and requests faceMetrics and breathingMetrics only unless optical pulse is ticked above. During live capture, the SmartSpectra SDK automatically sends derived measurements (breathing rate, and pulse if opted in) to Presage in the US, which uses Anthropic&apos;s AI to generate &ldquo;Insights&rdquo; from them. This cannot be turned off, and BELLOWS never displays or uses those Insights. Presage also receives your IP address and hashed device identifiers, retains Insights data while the developer account is open (deleted within 60 days of closing) and logs for up to 365 days; email support@presagetech.com to request deletion. Video and face images stay on your computer. For adults 18 and over.
           </p>
           <p className="type-sm text-[#98a9b8]">
             Built strictly for musical play and calm breath phrasing, not clinical monitoring or diagnosis.
