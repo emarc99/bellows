@@ -3,7 +3,7 @@
 **BELLOWS** turns a standard Windows webcam into a physically modeled **10-pleat bisonoric Anglo concertina** powered by **`@smartspectra/node-sdk@3.5.0`** and zero-dependency Web Audio free-reed synthesis. Unlike an ambient synth where any chest motion sounds pleasant, an Anglo concertina is **bisonoric**: inhaling (**Draw**) and exhaling (**Press**) on the **same button** sound **different reeds**, and **holding your breath completely still** is the only way to play a silent rest without leaking a note.
 
 - **Live Webcam Demo Video (Windows 30 Hz + Audio):** [youtu.be/4795m_WojKc](https://youtu.be/4795m_WojKc)
-- **Hosted Zero-Camera Preview (Duet + Practice + 90 s Sitting Replay):** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app) — click **Play duet challenge** to finger keys `1–5` against 25 real recorded Windows SmartSpectra breath phrases (`27%` hands-off baseline vs `100%` matched fingering).
+- **Hosted Zero-Camera Preview (Duet + Practice + my live Etude take):** [web-one-liard-72.vercel.app](https://web-one-liard-72.vercel.app) — click **Play duet challenge** to finger keys `1–5` against 25 real recorded Windows SmartSpectra breath phrases (`27%` hands-off baseline vs `100%` matched fingering), or **Watch my take** to replay my real 30-second Harbor Watch run and its `87%` score.
 
 ![BELLOWS playing against real recorded Windows SmartSpectra breathing in Recorded Breath Duet](docs/screenshots/02-bellows-webcam-replay-concertina.png)
 
@@ -50,7 +50,7 @@ Paired steel reeds (`+4.5` cents musette shimmer, `390 Hz` mahogany body formant
 
 ## Real Hardware Benchmarks & Negative Controls (`npm run eval`)
 
-Every hardware breath-hold benchmark below is reproduced from committed numeric-only trace windows (`data/live-sitting-v2-breath-holds.jsonl`, `data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`) in CI with zero secrets (`node scripts/eval-bellows.mjs`). Additional tuning figures from `live-sitting-v3` through `v7` (`90,137` total frames across 7 sittings at `~30 Hz`) come from local numeric recordings kept out of the public repo.
+Every hardware breath-hold benchmark below is reproduced from committed numeric-only trace windows (`data/live-sitting-v2-breath-holds.jsonl`, `data/live-sitting-v1-window-210-300.jsonl`, `web/public/sample-bellows-sitting.json`) in CI with zero secrets (`node scripts/eval-bellows.mjs`). Additional tuning figures from `live-sitting-v3` through `v7` (`90,137` total frames across 7 sittings at `~30 Hz`) come from local numeric recordings kept out of the public repo, except the 30-second `v7` Etude take (`web/public/etude-take.json`, no pulse data) that **Watch my take** replays.
 
 ![Seven live Windows webcam sittings exposed and fixed five hardware signal failures](docs/visuals/02_bellows_hardware_fixes_before_after.png)
 
@@ -98,6 +98,8 @@ node bridge/server.mjs --port 4299 --no-camera
 npm start
 ```
 
+Then open [http://127.0.0.1:4299](http://127.0.0.1:4299).
+
 ## Key Files & Repository Layout
 
 | File | Responsibility |
@@ -114,7 +116,7 @@ npm start
 ## Consent, Privacy & Non-Medical Scope
 
 - **Consent first:** Camera stays **OFF** on launch. Live sensing starts only after explicit opt-in and stops immediately on **`Esc`** or **Stop camera**.
-- **Zero raw video stored or uploaded:** Frames decode in native memory at `960×540 @ 30 fps` and drop immediately. Committed fixtures (`data/*.jsonl`, `web/public/sample-bellows-sitting.json`) and exports (`.wav`, `.png`) contain only numeric scalars and synthesized audio.
+- **Zero raw video stored or uploaded:** Frames decode in native memory at `960×540 @ 30 fps` and drop immediately. Committed fixtures (`data/*.jsonl`, `web/public/sample-bellows-sitting.json`, `web/public/etude-take.json`) and exports (`.wav`, `.png`) contain only numeric scalars and synthesized audio.
 - **Presage §7.4, AI Insights & telemetry disclosure:** `enableTelemetry: false`, and `cardioMetrics` defaults **OFF** (opt-in readings `< 40%` confidence stay `null` and never affect pitch or scoring). During live capture, the SmartSpectra SDK automatically sends your derived measurements (breathing rate, and pulse if you opt in) to Presage in the US, which has Anthropic's AI write "Insights" from them. This cannot be turned off, and BELLOWS never shows or uses them. Presage also receives your IP address and hashed device identifiers, keeps Insights data while the developer account is open (deleted within 60 days of closing) and logs for up to 365 days. Email [support@presagetech.com](mailto:support@presagetech.com) to delete your data. Video and face images stay on your computer. For adults 18 and over.
 - **Non-medical:** Built strictly as an accessible musical instrument and breath-phrasing game, never for diagnosis, treatment, or clinical monitoring.
 
