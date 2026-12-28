@@ -126,7 +126,7 @@ export function ConsentGate({
           <span className="type-body text-[#f1f4f6]">
             Enable local webcam sensing (18+ only).{" "}
             <span className="text-[#98a9b8]">
-              Allows SmartSpectra to read chest breathing, blink hold, mouth aperture, and optional coarse gaze locally while this session is active. Pressing Esc or closing stops the camera immediately.
+              Allows SmartSpectra to read chest breathing, blink hold, mouth aperture, and optional coarse gaze locally while this session is active. Derived measurements are sent to Presage, whose AI provider (Anthropic) writes Insights from them; details below. Pressing Esc or closing stops the camera immediately.
             </span>
           </span>
         </label>

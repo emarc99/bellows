@@ -118,6 +118,10 @@ export default function App() {
 
   const selectedScore = useMemo(() => {
     if (sourceMode === "duet" && duetScore) return duetScore;
+    // A replayed sitting never performed the Etude, so it must not be scored against it.
+    if (sourceMode === "replay") {
+      return CONCERTINA_SCORES.find((s) => s.isFreeBench) ?? CONCERTINA_SCORES[0];
+    }
     return CONCERTINA_SCORES.find((s) => s.id === selectedScoreId) ?? CONCERTINA_SCORES[0];
   }, [sourceMode, duetScore, selectedScoreId]);
 
@@ -141,10 +145,12 @@ export default function App() {
     selectedScoreRef.current = selectedScore;
   }, [selectedScore]);
 
-  const metrics = useMemo(
-    () => computeSessionMetrics(samples, sourceMode === "duet"),
-    [samples, sourceMode]
-  );
+  const metrics = useMemo(() => {
+    const computed = computeSessionMetrics(samples, sourceMode === "duet");
+    // No badges for input the player didn't make (auto-breathe demo or recorded replay).
+    const unplayed = sourceMode === "replay" || (sourceMode === "practice" && autoBreathe);
+    return unplayed ? { ...computed, badges: [] } : computed;
+  }, [samples, sourceMode, autoBreathe]);
 
   function getAudioEngine(): ConcertinaAudioEngine {
     if (!audioRef.current) {
@@ -210,7 +216,9 @@ export default function App() {
       lastSamplePushMsRef.current = nowMs;
       const activeNote = getActiveNoteForColumn(effCol, merged.bellowsDirection);
       const isScoringRun =
-        etudeRunStateRef.current === "running" && !selectedScoreRef.current.isFreeBench;
+        etudeRunStateRef.current === "running" &&
+        !selectedScoreRef.current.isFreeBench &&
+        !(sourceModeRef.current === "practice" && autoBreathe);
       const activeSlotInfo = isScoringRun
         ? getSlotAtTime(selectedScoreRef.current, scoreElapsedRef.current)
         : null;
@@ -239,7 +247,9 @@ export default function App() {
         droneActive: effDrone,
         pulseRate: merged.pulseRate,
       };
-      const nextSamples = [...samplesRef.current.slice(-260), sampleRow];
+      // Keep the whole Duet (about 70 s) so the final score covers every phrase.
+      const keep = sourceModeRef.current === "duet" ? 600 : 260;
+      const nextSamples = [...samplesRef.current.slice(-keep), sampleRow];
       samplesRef.current = nextSamples;
       setSamples(nextSamples);
     }
@@ -630,12 +640,16 @@ export default function App() {
           if (sourceMode === "replay" && current.blinkHold && !current.talking) {
             manualDroneRef.current = !manualDroneRef.current;
           }
-          const col = resolveColumnForMode(current.reedColumn, tVal);
+          const col =
+            sourceMode === "replay"
+              ? current.reedColumn
+              : resolveColumnForMode(current.reedColumn, tVal);
           const drone =
             sourceMode === "duet" || controlModeRef.current === "keys-plus-breath"
               ? manualDroneRef.current
               : current.mouthCouplerActive || manualDroneRef.current;
-          applyLiveFrame(current, col, drone);
+          // The player never opted into the recorded sitter's pulse, so don't show or export it.
+          applyLiveFrame({ ...current, pulseRate: null, pulseConfidence: 0 }, col, drone);
           cursor = sourceMode === "duet" ? cursor + 1 : (cursor + 1) % playbackIndices.length;
         }, 250);
       })
@@ -809,7 +823,9 @@ export default function App() {
           ? "Live SmartSpectra Camera"
           : sourceMode === "replay"
             ? replayMeta?.source ?? "Recorded Sitting (Replay)"
-            : "Practice Bench",
+            : sourceMode === "duet"
+              ? "Duet with recorded SmartSpectra breath"
+              : "Practice Bench",
       samples,
       metrics,
     });
@@ -908,6 +924,18 @@ export default function App() {
               droneActive={frame.mouthCouplerActive}
               richChord={richChord}
               controlMode={controlMode}
+              duetTargetColumn={(() => {
+                if (sourceMode !== "duet" || etudeRunState !== "running") return null;
+                if (selectedScore.id !== "recorded-breath-duet") return null;
+                const info = getSlotAtTime(selectedScore, scoreElapsedSec);
+                if (!info) return null;
+                return info.slot.direction === "hold" ? "rest" : info.slot.column;
+              })()}
+              caption={
+                sourceMode === "replay"
+                  ? "Recorded sitting: columns follow the recorded gaze"
+                  : undefined
+              }
               isEtudeAutoStepping={
                 controlMode === "zero-hand-etude" &&
                 etudeRunState === "running" &&

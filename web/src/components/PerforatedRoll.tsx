@@ -300,7 +300,7 @@ export function PerforatedRoll({
         </div>
       ) : (
         <div className="border-t border-b border-[#22364a] py-2.5 type-sm text-[#98a9b8]">
-          Open luthier bench active. Breathe or drag the bellows pleats freely.
+          Open luthier bench: no scoring, every sounded reed punches into the roll.
         </div>
       )}
 

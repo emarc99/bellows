@@ -146,7 +146,7 @@ export function SignalReadoutBar({
             </button>
           </div>
           <p className="type-sm text-[#98a9b8]">
-            Drag the bellows pleats horizontally, press W or S, switch columns with 1 to 5, and toggle the drone with Space.
+            Drag the bellows pleats horizontally, press W or S, switch columns with 1 to 5, and toggle the drone with Space. Untick auto-breathe to be scored.
           </p>
         </div>
       )}
@@ -207,7 +207,7 @@ export function SignalReadoutBar({
               <p className="type-sm text-[#98a9b8] tabular">
                 Streaming {replayMeta?.frameCount ?? "..."} keyframes
                 {replayMeta?.durationSec ? ` (${replayMeta.durationSec}s)` : ""} from a real Windows
-                SmartSpectra sitting across five reed columns and pulse gating.
+                SmartSpectra sitting across five reed columns.
               </p>
             </>
           )}
@@ -500,7 +500,7 @@ export function SignalReadoutBar({
           <div className="flex items-center gap-1.5 text-[#f1f4f6] font-semibold">
             <Heart className="w-4 h-4 shrink-0 text-[#eb684b]" />
             <span>
-              {!enableCardioOptIn && sourceMode !== "replay"
+              {sourceMode !== "webcam" || !enableCardioOptIn
                 ? "Pulse off"
                 : frame.pulseRate !== null
                   ? `${frame.pulseRate} BPM`

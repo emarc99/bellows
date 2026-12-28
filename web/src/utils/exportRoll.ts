@@ -147,7 +147,7 @@ export function renderMusicRollPngDataUrl(input: RollRenderInput): string {
     validPulses.length > 0
       ? `Opt-in pulse avg: ${(
           validPulses.reduce((a, b) => a + b, 0) / validPulses.length
-        ).toFixed(1)} BPM (§7.4)`
+        ).toFixed(1)} BPM`
       : "Opt-in pulse: off or below 40% confidence";
 
   ctx.fillStyle = "#98a9b8";

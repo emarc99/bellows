@@ -19,6 +19,8 @@ interface ConcertinaSvgProps {
   gazeScalar?: number;
   neutralGaze?: number;
   showGazeNeedle?: boolean;
+  duetTargetColumn?: number | "rest" | null;
+  caption?: string;
   onSelectColumn: (col: number) => void;
   onToggleDrone: () => void;
   onDragBellows?: (pressure: number, position: number) => void;
@@ -38,6 +40,8 @@ export function ConcertinaSvg({
   gazeScalar = 0.5,
   neutralGaze = 0.5,
   showGazeNeedle = false,
+  duetTargetColumn = null,
+  caption,
   onSelectColumn,
   onToggleDrone,
   onDragBellows,
@@ -368,7 +372,22 @@ export function ConcertinaSvg({
       {/* Explicit 1-line button ownership caption + 5 reed column buttons + drone valve */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 type-sm tabular">
-          {isEtudeAutoStepping ? (
+          {duetTargetColumn === "rest" ? (
+            <span className="text-base font-semibold text-[#dba041]">Rest bar: no key needed</span>
+          ) : duetTargetColumn !== null ? (
+            <span
+              aria-live="polite"
+              className={`text-base font-semibold ${
+                reedColumn === duetTargetColumn ? "text-[#2ec4a6]" : "text-[#eb684b]"
+              }`}
+            >
+              {reedColumn === duetTargetColumn
+                ? `✓ ${REED_COLUMNS[duetTargetColumn]?.roman} · ${REED_COLUMNS[duetTargetColumn]?.label} matched`
+                : `Press ${duetTargetColumn + 1} or tap ${REED_COLUMNS[duetTargetColumn]?.roman} · ${REED_COLUMNS[duetTargetColumn]?.label}`}
+            </span>
+          ) : caption ? (
+            <span className="text-[#98a9b8]">{caption}</span>
+          ) : isEtudeAutoStepping ? (
             <span className="text-[#dba041] font-medium">
               Buttons auto-stepped by 30s Etude{etudeProgressLabel ? ` (${etudeProgressLabel})` : ""} · You control breath &amp; blink drone
             </span>
@@ -410,7 +429,11 @@ export function ConcertinaSvg({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectColumn(idx)}
-                className={`rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 ease-out cursor-pointer ${activeStyle}`}
+                className={`rounded-lg border px-3 py-2.5 text-left transition-[background-color,border-color] duration-150 ease-out cursor-pointer ${activeStyle} ${
+                  duetTargetColumn === idx && !active
+                    ? "outline-2 outline-dashed outline-offset-1 outline-[#dba041]"
+                    : ""
+                }`}
               >
                 <div className="type-sm font-semibold text-[#f1f4f6] tabular">
                   {col.roman} · {col.label}
